@@ -61,6 +61,7 @@ def format_event(e: TraceEvent) -> str | None:
         "coverage_gap": f"coverage gap: bridge attributes {cents(d.get('amount_cents'))} to {d.get('observation')}, "
                         f"no finding claims {d.get('cause')}",
         "report_rejected": f"report attempt {d.get('attempt')} rejected by verification: {d.get('problems')}",
+        "outcome_corrected": f"OUTCOME CORRECTED: {d.get('reason')}",
         "report_fallback": f"REPORT FALLBACK: {d.get('reason')}",
         "report_ready": f"report ready: {d.get('outcome')}, unexplained {cents(d.get('unexplained_cents'))}",
         "budget_exhausted": f"BUDGET EXHAUSTED ({d.get('used')}/{d.get('limit')} calls): stopping",

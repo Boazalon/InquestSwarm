@@ -36,7 +36,7 @@ from inquestswarm.mcp_tools.evidence import Evidence
 from inquestswarm.observability import Tracer
 from inquestswarm.policy import MATERIALITY_CENTS
 from inquestswarm.workflow import prompts
-from inquestswarm.workflow.answer import assemble_answer, default_outcome, verify_answer
+from inquestswarm.workflow.answer import assemble_answer, default_outcome, settle_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.node_tracing import traced
 from inquestswarm.workflow.registry import AgentRegistry
@@ -703,8 +703,16 @@ class InvestigationWorkflow:
                                           "from the accepted findings.", limitations=["lead report fallback"])
             self.emit.emit("report_fallback", agent="lead_investigator", task_id="report", reason=str(exc)[:160])
         assert report is not None
+        answer, correction = settle_outcome(answer)  # the last word on `explained` belongs to the numbers, not to the model
+        narrative = report.narrative
+        if correction is not None:
+            problems = verify_answer(answer, case_ev, bridge)
+            notes = [*notes, correction]
+            narrative = (f"OUTCOME CORRECTED: {correction}. The Lead's text below was written for the rejected outcome "
+                         f"and is kept for the record.\n\n{narrative}")
+            self.emit.emit("outcome_corrected", agent="lead_investigator", task_id="report", reason=correction)
         all_failures = state["failures"] + ([lead_failure] if lead_failure else [])
-        degraded = bool(all_failures or problems or unresolved)
+        degraded = bool(all_failures or problems or unresolved or correction)
         limitations = list(report.limitations) + notes
         for f in current_findings(state["findings"]):  # an observation's reservation is not a cause claim, but it is a limitation
             verdict = verdict_for(state["reviews"], f)
@@ -714,6 +722,6 @@ class InvestigationWorkflow:
             limitations.append("unresolved findings: " + ", ".join(f.finding_id for f in unresolved))
         self.emit.emit("report_ready", agent="lead_investigator", task_id="report", outcome=answer["outcome"],
                        unexplained_cents=answer["unexplained_cents"], verification_problems=problems)
-        return {"status": "degraded" if degraded else "completed", "answer": answer, "narrative": report.narrative,
+        return {"status": "degraded" if degraded else "completed", "answer": answer, "narrative": narrative,
                 "limitations": limitations, "verification": problems, "notes": notes,
                 "failures": [lead_failure] if lead_failure else []}

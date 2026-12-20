@@ -6,7 +6,7 @@ import pytest
 
 from inquestswarm.evaluation.scorer import SUPPORTING_OBSERVATIONS
 from inquestswarm.mcp_tools.evidence import EvidenceRow, make_evidence
-from inquestswarm.workflow.answer import assemble_answer, verify_answer
+from inquestswarm.workflow.answer import assemble_answer, settle_outcome, verify_answer
 from inquestswarm.mcp_tools.access import ROLE_TOOLS, TOOL_OBSERVATIONS
 from inquestswarm.workflow import prompts
 from inquestswarm.workflow.config import WorkflowConfig
@@ -149,6 +149,39 @@ def test_explained_requires_nothing_left_over_and_agreement_with_the_bridge():
 def test_insufficient_evidence_requires_a_material_unexplained_amount():
     answer, _ = assemble_answer("insufficient_evidence", [finding()], CASE, BRIDGE)
     assert any("insufficient_evidence" in p for p in verify_answer(answer, CASE, BRIDGE))
+
+
+def test_an_unexplained_discrepancy_is_never_reported_as_explained():
+    """Run 4: the Lead said `explained`, the answer itself left the whole (material) gap unexplained."""
+    run4 = make_evidence(tool="get_case", source="case", tables=[], args={}, summary="", rows=[], gap_cents=296_650)
+    answer, _ = assemble_answer("explained", [], run4, BRIDGE)
+    assert answer["unexplained_cents"] == 296_650
+    settled, note = settle_outcome(answer)
+    assert settled["outcome"] == "insufficient_evidence" and settled["unexplained_cents"] == 296_650
+    assert note and "explained" in note and "296650" in note
+    assert answer["outcome"] == "explained", "the input is not modified"
+
+
+def test_a_partly_explained_gap_is_not_explained_either():
+    big = make_evidence(tool="get_case", source="case", tables=[], args={}, summary="", rows=[], gap_cents=90_000)
+    answer, _ = assemble_answer("explained", [finding()], big, None)  # one cause of 300 cents
+    settled, note = settle_outcome(answer)
+    assert settled["outcome"] == "insufficient_evidence" and settled["causes"] == answer["causes"] and note
+
+
+def test_explained_without_any_cause_is_corrected_even_when_the_gap_is_immaterial():
+    zero = make_evidence(tool="get_case", source="case", tables=[], args={}, summary="", rows=[], gap_cents=0)
+    answer, _ = assemble_answer("explained", [], zero, None)
+    settled, note = settle_outcome(answer)
+    assert settled["outcome"] == "no_discrepancy" and note
+
+
+def test_a_consistent_answer_is_left_alone():
+    explained, _ = assemble_answer("explained", [finding()], CASE, BRIDGE)
+    assert settle_outcome(explained) == (explained, None)
+    abstained, _ = assemble_answer("insufficient_evidence", [], make_evidence(
+        tool="get_case", source="case", tables=[], args={}, summary="", rows=[], gap_cents=90_000), None)
+    assert settle_outcome(abstained)[1] is None
 
 
 # --- reliability rules learned from the second live run -----------------------------------------------

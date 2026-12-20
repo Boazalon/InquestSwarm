@@ -93,6 +93,14 @@ the case brief, the materiality policy and the independent bridge residual. An i
 with the problems. If the Lead cannot produce a valid report, a rule-derived outcome is used and labelled `report_fallback`.
 Verification problems that remain are listed in the report and the status is `degraded`; they are never hidden.
 
+**`explained` is never reported over an unexplained gap** (found by the fourth live run, which issued `explained` with the whole
+296,650 cents unexplained after two rejections). After the Lead's last attempt `settle_outcome` replaces `explained` by
+`insufficient_evidence` (or `no_discrepancy` for an immaterial gap with no cause) when the assembled answer has no cause or a non-zero
+`unexplained`. The correction is an `outcome_corrected` event, a limitation, a banner at the top of the narrative (the Lead's own text
+is kept below it) and makes the status `degraded`. Only `explained` is guarded; `no_discrepancy` over a material gap is still caught
+by `verify_answer` and listed, not corrected. Offline evidence: `test_an_unexplained_discrepancy_is_never_reported_as_explained`,
+`test_a_lead_that_keeps_saying_explained_cannot_make_an_unexplained_gap_explained` (fails without the fix, as run 4 did).
+
 ## Failure and budget behaviour
 
 | Event | Behaviour |
@@ -186,8 +194,8 @@ because `route`, `review` and `report` check the same flag.
 
 - Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
   with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
-- Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 was the last live run and it preceded the coordination rules; a fourth live run, not a test, is needed.
-- Delivery of traces to Langfuse Cloud (R8 is tested offline only); Datadog logs, metrics and monitor (R12), the CrewAI comparison (R13), the video and submission.
+- Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 was the last live run and it preceded the coordination rules; run 4 (the first with all of them, 21 of 30 calls, task failed) did not loop; one run is not a rate, and a live run after the outcome fix has not been made.
+- Datadog logs, metrics and monitor (R12), the CrewAI comparison (R13), the video and submission.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.
 

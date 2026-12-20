@@ -43,6 +43,21 @@ def default_outcome(findings: list[Finding], case: Evidence) -> str:
     return "explained" if findings and gap - explained == 0 else "insufficient_evidence"
 
 
+def settle_outcome(answer: dict[str, Any]) -> tuple[dict[str, Any], str | None]:
+    """Never let an answer call an unexplained discrepancy explained.
+
+    ``explained`` is a claim the numbers can contradict: it needs at least one cause and nothing left over. The Lead may propose it, but
+    when the answer assembled from its own findings says otherwise (run 4: ``explained`` with the whole gap unexplained), the outcome is
+    replaced by the one the numbers support. Returns a corrected copy and a note, or the answer itself and ``None``.
+    """
+    if answer["outcome"] != "explained" or (answer["causes"] and answer["unexplained_cents"] == 0):
+        return answer, None
+    corrected = "no_discrepancy" if not answer["causes"] and abs(answer["gap_cents"]) <= MATERIALITY_CENTS else "insufficient_evidence"
+    note = (f"the Lead proposed 'explained', but {answer['unexplained_cents']} of the {answer['gap_cents']} cents remain unexplained "
+            f"with {len(answer['causes'])} cause(s); the outcome was corrected to '{corrected}' by rule")
+    return {**answer, "outcome": corrected}, note
+
+
 def verify_answer(answer: dict[str, Any], case: Evidence, bridge: Evidence | None) -> list[str]:
     """Consistency of the answer with the case brief, the policy and the independent bridge."""
     problems: list[str] = []

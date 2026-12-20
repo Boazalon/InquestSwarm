@@ -309,6 +309,18 @@ async def test_an_inconsistent_lead_report_is_sent_back_once_with_the_verificati
     assert result.verification == [] and judged(result, "S2").passed
 
 
+async def test_a_lead_that_keeps_saying_explained_cannot_make_an_unexplained_gap_explained(toolbox, fake_provider):
+    result, agents, *_ = await investigate(toolbox, fake_provider, "S2",
+                                           ScriptedAgents(report_always_explained=True, no_referrals=True))
+    assert agents.count("lead_investigator", "report") == 2 and len(kinds(result, "report_rejected")) == 2
+    answer = result.answer
+    assert answer["outcome"] == "insufficient_evidence" and answer["unexplained_cents"] != 0
+    assert kinds(result, "outcome_corrected") and kinds(result, "report_ready")[0].detail["outcome"] == "insufficient_evidence"
+    assert result.status == "degraded" and any("explained" in text for text in result.limitations)
+    assert "corrected" in result.narrative.lower(), "the Lead's own text must not stand alone next to the corrected outcome"
+    assert not judged(result, "S2").passed, "an honest abstention on an explainable case is still a failed task"
+
+
 async def test_budget_exhaustion_stops_cleanly_with_a_clear_report(toolbox, fake_provider, caplog):
     caplog.set_level(logging.INFO)
     result, agents, provider, budget = await investigate(toolbox, fake_provider, "S1", limit=5, run_id="low-budget")

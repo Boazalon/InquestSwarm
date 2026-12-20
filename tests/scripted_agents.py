@@ -63,7 +63,8 @@ class ScriptedAgents:
                  route_to: str | None = None, sales_capability: str | None = None, no_referrals: bool = False,
                  dismiss_covered_by: str | None = None, sales_overclaims: str | None = None, sales_stubborn: bool = False,
                  finance_withdraws: bool = False, finance_repeats: bool = False, reviewer_invents: bool = False,
-                 reviewer_invents_stubborn: bool = False, claim_suffix: str = "") -> None:
+                 reviewer_invents_stubborn: bool = False, claim_suffix: str = "",
+                 report_always_explained: bool = False) -> None:
         # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
         # sales_overclaims: sales asserts this cause although its tools cannot show it (until told otherwise, unless stubborn)
         self.sales_capability = sales_capability or ("unregistered_capability" if no_referrals else None)
@@ -72,6 +73,8 @@ class ScriptedAgents:
         # reviewer_invents: the reviewer sends every finding back and asks for evidence IDs that do not exist (run 3);
         # told so, it objects only in words to findings without a cause, unless it is stubborn and repeats the IDs
         self.reviewer_invents, self.reviewer_invents_stubborn = reviewer_invents, reviewer_invents_stubborn
+        # report_always_explained: the Lead says `explained` with no findings however often it is sent back (run 4)
+        self.report_always_explained = report_always_explained
         self.claim_suffix = claim_suffix  # text appended to every claim (the secret-protection tests plant a canary here)
         self.latency_s, self.plan_override, self.bad_plan = latency_s, plan, bad_plan
         self.finance_delta, self.finance_always_wrong = finance_delta, finance_always_wrong
@@ -126,6 +129,8 @@ class ScriptedAgents:
         gap, accepted = int(re.search(r"CASE_GAP_CENTS: (-?\d+)", text).group(1)), block(text, "ACCEPTED_FINDINGS_JSON")
         causal = list({f["cause"]: f for f in accepted if f["cause"]}.values())  # one finding per cause
         explained = sum(f["amount_cents"] for f in causal)
+        if self.report_always_explained:
+            return say_json({"outcome": "explained", "include_findings": [], "narrative": "The gap is explained.", "limitations": []})
         if self.first_report_wrong and "previous report was inconsistent" not in text:
             return say_json({"outcome": "explained", "include_findings": [], "narrative": "wrong", "limitations": []})
         if causal and gap - explained == 0:

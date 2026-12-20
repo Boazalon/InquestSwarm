@@ -27,7 +27,7 @@ class TraceEvent:
 
 
 WARNING_EVENTS = frozenset({"tool_failed", "task_failed", "budget_exhausted", "output_invalid", "tool_denied", "plan_fallback",
-                            "route_fallback"})
+                            "route_fallback", "outcome_corrected"})
 
 
 class Emitter:
