@@ -15,6 +15,9 @@ Observations (facts about records, not conclusions about causes):
     refund_not_netted  a refund in the sales system with no matching contra-revenue ledger entry
     recognition_shift  the ledger recognizes the order in a different month than it was placed
     unlinked_entry     a ledger entry with no order (e.g. a manual journal)
+    sales_refunded / sales_excluded / sales_counted / no_sales_record
+                       how the sales system itself treats a differing record (``sales_record_review``);
+                       descriptive only, none of them can show a cause on its own
     unclassified       none of the above
 
 Single attribution (architecture section 6): ``compute_bridge`` assigns each record to the first
@@ -244,6 +247,42 @@ def bridge_evidence(conn: sqlite3.Connection, case_id: str) -> Evidence:
                          tables=["sales_orders", "sales_refunds", "ledger_entries", "bi_fact_orders"],
                          args=_scope(case), summary=summary, rows=rows, gap_cents=case.gap_cents,
                          residual_cents=residual)
+
+
+def sales_review_evidence(conn: sqlite3.Connection, case_id: str) -> Evidence:
+    """The sales system's own view of every record that differs between the two figures.
+
+    Bounded: one row per differing record (capped by ``MAX_ROWS``), no free-form input. Each row says
+    how sales treats the record: refunded, excluded (cancelled or internal test) or plainly counted;
+    a differing record that is not a sales order at all is reported as ``no_sales_record``.
+    """
+    case = load_case(conn, case_id)
+    rows: list[EvidenceRow] = []
+    for key, amount in diff(conn, case).items():
+        order = _rows(conn, "SELECT status, is_test, order_date FROM sales_orders WHERE order_id = ?", key)
+        if not order:
+            rows.append(_row("no_sales_record", key, amount, [], {}))
+            continue
+        refunds = _rows(conn, "SELECT refund_id, amount_cents, refund_date FROM sales_refunds WHERE order_id = ? "
+                              "ORDER BY refund_id", key)
+        base = {"order_date": order[0]["order_date"], "status": order[0]["status"],
+                "is_test_order": bool(order[0]["is_test"])}
+        if refunds:
+            rows.append(_row("sales_refunded", key, amount, [r["refund_id"] for r in refunds],
+                             {**base, "refund_cents": sum(r["amount_cents"] for r in refunds),
+                              "refund_dates": [r["refund_date"] for r in refunds]}))
+        elif order[0]["is_test"] or order[0]["status"] != "completed":
+            rows.append(_row("sales_excluded", key, amount, [], base))
+        else:
+            rows.append(_row("sales_counted", key, amount, [], base))
+    kinds = defaultdict(int)
+    for r in rows:
+        kinds[r.observation] += 1
+    parts = ", ".join(f"{n} {o}" for o, n in sorted(kinds.items())) or "none"
+    summary = (f"Sales view of the {len(rows)} record(s) that differ for {case.period}: {parts}. "
+               "Descriptive: the sales system cannot show by itself why the other system differs.")
+    return make_evidence(tool="sales_record_review", source="sales", tables=["sales_orders", "sales_refunds"],
+                         args=_scope(case), summary=summary, rows=rows)
 
 
 def trace_evidence(conn: sqlite3.Connection, order_id: str) -> Evidence:

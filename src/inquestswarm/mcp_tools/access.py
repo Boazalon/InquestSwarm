@@ -10,7 +10,7 @@ from __future__ import annotations
 
 ROLE_TOOLS: dict[str, frozenset[str]] = {
     "lead_investigator": frozenset({"get_case", "compute_bridge"}),
-    "sales_analyst": frozenset({"get_case", "trace_order"}),
+    "sales_analyst": frozenset({"get_case", "trace_order", "sales_record_review"}),
     "finance_analyst": frozenset({
         "get_case", "trace_order", "ledger_recognition_shifts", "ledger_refund_treatment",
         "ledger_unbooked_orders", "ledger_unlinked_entries"}),

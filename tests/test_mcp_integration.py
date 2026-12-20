@@ -26,7 +26,7 @@ REPO = Path(__file__).resolve().parent.parent
 EXPECTED = load_expected(REPO / "eval" / "expected.json")
 CASE_ID = {sid: case.case_id for sid, case in EXPECTED.items()}
 EXPECTED_TOOLS = {"get_case", "compute_bridge", "trace_order", "ledger_recognition_shifts", "ledger_refund_treatment",
-                  "ledger_unbooked_orders", "ledger_unlinked_entries", "bi_duplicate_loads"}
+                  "ledger_unbooked_orders", "ledger_unlinked_entries", "bi_duplicate_loads", "sales_record_review"}
 OBSERVATION_TO_CAUSE = {obs: cause for cause, observations in SUPPORTING_OBSERVATIONS.items() for obs in observations}
 
 pytestmark = pytest.mark.anyio
@@ -333,3 +333,31 @@ def test_server_subprocess_does_not_inherit_api_keys(monkeypatch):
         monkeypatch.setenv(key, "secret-value")
     inherited = get_default_environment()
     assert not any("KEY" in name or "SECRET" in name for name in inherited)
+
+
+# --- the sales analyst's own investigation tool -------------------------------------------------
+
+async def test_sales_review_classifies_refunded_orders_from_the_sales_side(toolbox):
+    ev = await toolbox.for_role("sales_analyst").call("sales_record_review", case_id=CASE_ID["S2"])
+    assert ev.source == "sales" and {r.observation for r in ev.rows} == {"sales_refunded"}
+    assert {r.order_id for r in ev.rows} == set(EXPECTED["S2"].causes[0].order_ids)
+    assert all(r.related_record_ids and r.values["refund_cents"] > 0 for r in ev.rows)
+    assert ev.amount_cents == EXPECTED["S2"].gap_cents  # every differing record is accounted for
+
+
+async def test_sales_review_sees_plain_counted_orders_when_the_cause_is_not_in_sales(toolbox):
+    ev = await toolbox.for_role("sales_analyst").call("sales_record_review", case_id=CASE_ID["S1"])
+    assert {r.observation for r in ev.rows} == {"sales_counted"} and ev.row_count == 4
+
+
+async def test_sales_review_flags_records_that_are_not_sales_orders(toolbox):
+    ev = await toolbox.for_role("sales_analyst").call("sales_record_review", case_id=CASE_ID["S6"])
+    assert [r.observation for r in ev.rows] == ["no_sales_record"] and ev.rows[0].record_id.startswith("LED-")
+
+
+async def test_sales_review_of_a_case_without_gap_is_empty_and_never_supports_a_cause(toolbox):
+    ev = await toolbox.for_role("sales_analyst").call("sales_record_review", case_id=CASE_ID["S5"])
+    assert ev.row_count == 0
+    shown = {r.observation for sid in ("S1", "S2", "S6")
+             for r in (await toolbox.for_role("sales_analyst").call("sales_record_review", case_id=CASE_ID[sid])).rows}
+    assert not shown & {o for obs in SUPPORTING_OBSERVATIONS.values() for o in obs}

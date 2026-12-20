@@ -128,6 +128,12 @@ def compute_bridge(conn, case_id: CaseId) -> Evidence:
     return reconcile.bridge_evidence(conn, case_id)
 
 
+@investigation_tool("Sales: how the sales system treats each record that differs between the two figures "
+                    "(refunded, cancelled or test, plainly counted, or not a sales order).")
+def sales_record_review(conn, case_id: CaseId) -> Evidence:
+    return reconcile.sales_review_evidence(conn, case_id)
+
+
 @investigation_tool("Every row that sales, ledger and BI hold for one order.")
 def trace_order(conn, order_id: OrderId) -> Evidence:
     return reconcile.trace_evidence(conn, order_id)

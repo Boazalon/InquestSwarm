@@ -18,13 +18,14 @@ python -m inquestswarm.mcp_tools.server --db data/inquest.db      # started by t
 
 ## Tools
 
-All tools take only an ID (`case_id` like `INV-1001`, or `order_id`); there is no free-form SQL. All carry
+All tools (now 9) take only an ID (`case_id` like `INV-1001`, or `order_id`); there is no free-form SQL. All carry
 `readOnlyHint`, a typed input schema and a typed output schema, and all return an `Evidence`.
 
 | Tool | Domain | Observation (a fact about records) |
 |---|---|---|
 | `get_case` | case | `reported_figure`: both reported figures, their metric definitions (including the BI definition), the gap |
 | `compute_bridge` | bridge | every differing record, attributed once; `gap_cents` and the unexplained `residual_cents` |
+| `sales_record_review` | sales | `sales_refunded` / `sales_excluded` / `sales_counted` / `no_sales_record`: how the sales system treats each differing record; descriptive, never supports a cause by itself |
 | `trace_order` | records | `order_record`: every row each system holds for one order; descriptive, attributes no amount |
 | `ledger_recognition_shifts` | finance | `recognition_shift`: revenue recognized in a different month than ordered |
 | `ledger_refund_treatment` | finance | `refund_not_netted`: a sales refund without a matching contra-revenue entry |
@@ -69,13 +70,15 @@ with the run ID.
 | Role | Tools |
 |---|---|
 | lead_investigator | `get_case`, `compute_bridge` |
-| sales_analyst | `get_case`, `trace_order` |
+| sales_analyst | `get_case`, `trace_order`, `sales_record_review` |
 | finance_analyst | `get_case`, `trace_order`, `ledger_recognition_shifts`, `ledger_refund_treatment`, `ledger_unbooked_orders`, `ledger_unlinked_entries` |
 | bi_analyst | `get_case`, `trace_order`, `bi_duplicate_loads` |
 | evidence_reviewer | `get_case`, `trace_order`, `compute_bridge` |
 
-The sales analyst's toolset is deliberately thin: no scenario needs a sales-side detector yet. Extend it when the
-agent roles are designed.
+`sales_record_review` is the sales analyst's own bounded investigation tool (one row per differing record, at most 200,
+only a `case_id`). Its observations are facts about the sales side; none appears in the scorer's
+`SUPPORTING_OBSERVATIONS`, so the sales analyst can establish what sales does with the records and refer the cause
+question to the ledger, but cannot back a cause claim with sales evidence alone (a test checks this).
 
 S1–S3 need only `finance_analyst` and `evidence_reviewer`: the ledger tools find the cause, `get_case` gives the BI
 definition that explains S3 (`internal QA test orders`), and the reviewer's `compute_bridge` independently confirms
