@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "seed": 2025,
+  "currency": "USD",
+  "materiality_cents": 5000,
+  "scenarios": {
+    "S1": {
+      "scenario_id": "S1",
+      "case_id": "INV-1001",
+      "outcome": "explained",
+      "gap_cents": 296650,
+      "unexplained_cents": 0,
+      "tolerance_cents": 0,
+      "causes": [
+        {
+          "cause": "timing_cutoff",
+          "amount_cents": 296650,
+          "order_ids": [
+            "ORD-202501-0029",
+            "ORD-202501-0030",
+            "ORD-202501-0031",
+            "ORD-202501-0032"
+          ]
+        }
+      ]
+    },
+    "S2": {
+      "scenario_id": "S2",
+      "case_id": "INV-1002",
+      "outcome": "explained",
+      "gap_cents": -239800,
+      "unexplained_cents": 0,
+      "tolerance_cents": 0,
+      "causes": [
+        {
+          "cause": "refund_netting",
+          "amount_cents": -239800,
+          "order_ids": [
+            "ORD-202503-0006",
+            "ORD-202503-0014",
+            "ORD-202503-0019"
+          ]
+        }
+      ]
+    },
+    "S3": {
+      "scenario_id": "S3",
+      "case_id": "INV-1003",
+      "outcome": "explained",
+      "gap_cents": -117300,
+      "unexplained_cents": 0,
+      "tolerance_cents": 0,
+      "causes": [
+        {
+          "cause": "scope_filter",
+          "amount_cents": -117300,
+          "order_ids": [
+            "ORD-202505-0006",
+            "ORD-202505-0013",
+            "ORD-202505-0017",
+            "ORD-202505-0029"
+          ]
+        }
+      ]
+    },
+    "S4": {
+      "scenario_id": "S4",
+      "case_id": "INV-1004",
+      "outcome": "explained",
+      "gap_cents": 59975,
+      "unexplained_cents": 0,
+      "tolerance_cents": 0,
+      "causes": [
+        {
+          "cause": "timing_cutoff",
+          "amount_cents": 232450,
+          "order_ids": [
+            "ORD-202506-0026",
+            "ORD-202506-0027",
+            "ORD-202506-0028"
+          ]
+        },
+        {
+          "cause": "duplicate_load",
+          "amount_cents": -172475,
+          "order_ids": [
+            "ORD-202507-0021",
+            "ORD-202507-0022",
+            "ORD-202507-0024"
+          ]
+        }
+      ]
+    },
+    "S5": {
+      "scenario_id": "S5",
+      "case_id": "INV-1005",
+      "outcome": "no_discrepancy",
+      "gap_cents": 0,
+      "unexplained_cents": 0,
+      "tolerance_cents": 0,
+      "causes": []
+    },
+    "S6": {
+      "scenario_id": "S6",
+      "case_id": "INV-1006",
+      "outcome": "insufficient_evidence",
+      "gap_cents": 214075,
+      "unexplained_cents": 214075,
+      "tolerance_cents": 0,
+      "causes": []
+    }
+  }
+}

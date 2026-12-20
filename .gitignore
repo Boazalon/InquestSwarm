@@ -42,3 +42,6 @@ tmp/
 *.mov
 *.mkv
 assignment3.zip
+
+# Generated synthetic database (regenerate with python -m inquestswarm.synthetic.generate)
+data/
