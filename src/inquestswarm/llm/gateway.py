@@ -26,6 +26,7 @@ from openai.types.chat import ChatCompletion
 
 from inquestswarm.llm.budget import CallBudget
 from inquestswarm.llm.usage import UsageMeter
+from inquestswarm.observability import Tracer
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,7 @@ class ModelGateway:
         self.max_attempts = max_attempts
         self.backoff_s = backoff_s
         self.usage = UsageMeter()
+        self.tracer = Tracer()  # no-op until the caller installs a real one; every attempt is traced when it does
         self._sleep = sleep
         common: dict[str, Any] = {
             "api_key": api_key,
@@ -112,6 +114,34 @@ class ModelGateway:
             usage.total_tokens if usage else None,
         )
 
+    def _trace_start(self, component: str, attempt: int, messages: list[dict[str, Any]], request: dict[str, Any]):
+        return self.tracer.generation(
+            component, model=self.model, messages=messages,
+            params={"max_tokens": request["max_tokens"], "temperature": request["temperature"],
+                    "tools_offered": len(request.get("tools") or [])},
+            metadata={"component": component, "agent": component.split(":", 1)[0], "attempt": attempt,
+                      "run_id": self.budget.run_id})
+
+    @staticmethod
+    def _trace_ok(generation: Any, started: float, resp: ChatCompletion) -> None:
+        usage, message = resp.usage, (resp.choices[0].message if resp.choices else None)
+        reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
+        output = {"content": getattr(message, "content", None),
+                  "tool_calls": [{"name": c.function.name, "arguments": c.function.arguments}
+                                 for c in (getattr(message, "tool_calls", None) or [])]}
+        generation.finish(
+            output, usage=({"input": usage.prompt_tokens or 0, "output": usage.completion_tokens or 0,
+                            "total": usage.total_tokens or 0} if usage else None),
+            metadata={"finish_reason": resp.choices[0].finish_reason if resp.choices else None, "reasoning_tokens": reasoning,
+                      "duration_ms": round((time.perf_counter() - started) * 1000)})
+
+    @staticmethod
+    def _trace_failed(generation: Any, started: float, error: Exception) -> None:
+        status = _status_of(error)
+        generation.finish(level="ERROR", message=f"{type(error).__name__} (provider status {status})",
+                          metadata={"provider_status": status, "retryable": isinstance(error, _RETRYABLE),
+                                    "duration_ms": round((time.perf_counter() - started) * 1000)})
+
     def _log_failure(self, component: str, attempt: int, started: float, error: Exception) -> None:
         logger.warning(
             "model call failed run_id=%s component=%s model=%s attempt=%d duration_ms=%.0f error=%s status=%s",
@@ -133,18 +163,24 @@ class ModelGateway:
         for attempt in range(1, self.max_attempts + 1):
             self.budget.reserve(component=component)
             started = time.perf_counter()
+            generation = self._trace_start(component, attempt, messages, request)
             try:
                 response = self._client.chat.completions.create(**request)
             except _RETRYABLE as error:
                 self._log_failure(component, attempt, started, error)
+                self._trace_failed(generation, started, error)
                 status = _status_of(error)
             except openai.APIStatusError as error:  # non-retryable (4xx other than 429)
                 self._log_failure(component, attempt, started, error)
+                self._trace_failed(generation, started, error)
                 status = _status_of(error)
                 break
             else:
                 self._log_success(component, attempt, started, response)
+                self._trace_ok(generation, started, response)
                 return response
+            finally:
+                generation.close()  # a cancelled call must not leave an open observation behind
             if attempt < self.max_attempts:
                 self._sleep(self._delay(attempt))
         # Raised outside the except blocks on purpose: no __context__ chain to the provider error.
@@ -166,18 +202,24 @@ class ModelGateway:
         for attempt in range(1, self.max_attempts + 1):
             self.budget.reserve(component=component)
             started = time.perf_counter()
+            generation = self._trace_start(component, attempt, messages, request)
             try:
                 response = await self._aclient.chat.completions.create(**request)
             except _RETRYABLE as error:
                 self._log_failure(component, attempt, started, error)
+                self._trace_failed(generation, started, error)
                 status = _status_of(error)
             except openai.APIStatusError as error:
                 self._log_failure(component, attempt, started, error)
+                self._trace_failed(generation, started, error)
                 status = _status_of(error)
                 break
             else:
                 self._log_success(component, attempt, started, response)
+                self._trace_ok(generation, started, response)
                 return response
+            finally:
+                generation.close()  # a cancelled call must not leave an open observation behind
             if attempt < self.max_attempts:
                 await asyncio.sleep(self._delay(attempt))
         raise ModelCallFailed(

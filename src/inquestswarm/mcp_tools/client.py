@@ -29,6 +29,7 @@ from pydantic import ValidationError
 
 from inquestswarm.mcp_tools.access import ROLE_TOOLS
 from inquestswarm.mcp_tools.evidence import Evidence
+from inquestswarm.observability import Tracer
 
 logger = logging.getLogger("inquestswarm.mcp_client")
 
@@ -67,11 +68,13 @@ class McpToolbox:
     timeout_s: float = 30.0
     tools: dict[str, ToolSpec] = field(default_factory=dict)
     calls_sent: int = 0  # requests that actually reached the server
+    tracer: Tracer = field(default_factory=Tracer)  # every call, denial and failure becomes a tool observation when a real one is set
 
     @classmethod
     @asynccontextmanager
     async def open(cls, db_path: str | Path, *, run_id: str = "-", fault: str | None = None,
-                   timeout_s: float = 30.0, errlog: IO[str] | None = None) -> AsyncIterator[McpToolbox]:
+                   timeout_s: float = 30.0, errlog: IO[str] | None = None,
+                   tracer: Tracer | None = None) -> AsyncIterator[McpToolbox]:
         env = {"INQUEST_RUN_ID": run_id, "INQUEST_FAULT": fault or ""}
         params = StdioServerParameters(
             command=sys.executable, args=["-m", "inquestswarm.mcp_tools.server", "--db", str(db_path)], env=env)
@@ -79,6 +82,8 @@ class McpToolbox:
             async with ClientSession(read, write) as session:
                 await session.initialize()
                 toolbox = cls(session, run_id, timeout_s)
+                if tracer is not None:
+                    toolbox.tracer = tracer
                 await toolbox.discover()
                 yield toolbox
 
@@ -100,6 +105,19 @@ class McpToolbox:
         return RoleToolbox(self, role, ROLE_TOOLS[role])
 
     async def _call(self, role: str, name: str, arguments: dict[str, Any]) -> Evidence:
+        span = self.tracer.tool(name, arguments, role=role, run_id=self.run_id)
+        try:
+            evidence = await self._invoke(role, name, arguments)
+            span.finish({"evidence_id": evidence.evidence_id, "source": evidence.source, "row_count": evidence.row_count,
+                         "amount_cents": evidence.amount_cents, "summary": evidence.summary[:300]})
+            return evidence
+        except ToolCallFailed as exc:
+            span.finish(level="ERROR", message=exc.reason)
+            raise
+        finally:
+            span.close()  # only does something when the call was cancelled before either branch finished it
+
+    async def _invoke(self, role: str, name: str, arguments: dict[str, Any]) -> Evidence:
         started = time.perf_counter()
         self.calls_sent += 1
         try:
@@ -147,5 +165,7 @@ class RoleToolbox:
     async def call(self, name: str, **arguments: Any) -> Evidence:
         if name not in self.allowed:
             logger.warning("run_id=%s role=%s tool=%s outcome=denied", self.toolbox.run_id, self.role, name)
+            self.toolbox.tracer.tool(name, arguments, role=self.role, run_id=self.toolbox.run_id).finish(
+                level="WARNING", message=f"denied: role {self.role} may not use {name}")
             raise ToolAccessDenied(f"role {self.role!r} may not use tool {name!r}")
         return await self.toolbox._call(self.role, name, arguments)

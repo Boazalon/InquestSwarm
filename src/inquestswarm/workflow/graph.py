@@ -33,10 +33,12 @@ from inquestswarm.llm import BudgetExhausted, ModelCallFailed, ModelGateway, Usa
 from inquestswarm.mcp_tools.access import ROLE_TOOLS
 from inquestswarm.mcp_tools.client import McpToolbox, ToolCallFailed
 from inquestswarm.mcp_tools.evidence import Evidence
+from inquestswarm.observability import Tracer
 from inquestswarm.policy import MATERIALITY_CENTS
 from inquestswarm.workflow import prompts
 from inquestswarm.workflow.answer import assemble_answer, default_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
+from inquestswarm.workflow.node_tracing import traced
 from inquestswarm.workflow.registry import AgentRegistry
 from inquestswarm.workflow.review import (
     check_finding,
@@ -73,6 +75,7 @@ logger = logging.getLogger("inquestswarm.workflow")
 
 FLAW_DELTA_CENTS = 1_000  # the size of the deliberately wrong amount in the controlled flaw
 SOURCE_AGENT = {"sales": "sales_analyst", "finance": "finance_analyst", "bi": "bi_analyst"}
+_RUN_LEVEL = {"failed": "ERROR", "degraded": "WARNING", "budget_exhausted": "WARNING"}  # status -> Langfuse level of the root
 
 
 def _now() -> str:
@@ -136,12 +139,16 @@ class InvestigationResult:
 
 class InvestigationWorkflow:
     def __init__(self, *, gateway: ModelGateway, toolbox: McpToolbox, run_id: str, registry: AgentRegistry | None = None,
-                 config: WorkflowConfig | None = None, progress: Callable[[TraceEvent], None] | None = None) -> None:
+                 config: WorkflowConfig | None = None, progress: Callable[[TraceEvent], None] | None = None,
+                 tracer: Tracer | None = None, trace_info: dict[str, Any] | None = None) -> None:
         self.gateway = gateway
         self.run_id = run_id
         self.registry = registry or AgentRegistry()
         self.config = config or WorkflowConfig()
-        self.emit = Emitter(run_id, progress)
+        self.tracer = tracer or Tracer()
+        self.trace_info = trace_info or {}  # extra facts about the run for the root observation (for example the injected fault)
+        self.discovered_tools = sorted(toolbox.tools)
+        self.emit = Emitter(run_id, progress, self.tracer)
         self.runtime = AgentRuntime(gateway, self.emit, self.config)
         self.roles = {role: toolbox.for_role(role) for role in ROLE_TOOLS}
         self.graph = self._build()
@@ -153,7 +160,7 @@ class InvestigationWorkflow:
         for name, fn in (("plan", self.plan), ("specialist", self.specialist),
                          ("route_referrals", self.route_referrals), ("review", self.review),
                          ("route_gaps", self.route_gaps), ("report", self.report)):
-            g.add_node(name, fn)
+            g.add_node(name, traced(self.tracer, name, fn))
         g.add_edge(START, "plan")
         g.add_conditional_edges("plan", lambda s: self._dispatch(s, "report"))
         g.add_edge("specialist", "route_referrals")
@@ -164,26 +171,42 @@ class InvestigationWorkflow:
         return g.compile()
 
     async def run(self, case_id: str) -> InvestigationResult:
-        self.emit.emit("run_start", case_id=case_id, model=self.gateway.model, budget_limit=self.gateway.budget.limit)
-        initial: InvestigationState = {
-            "run_id": self.run_id, "case_id": case_id, "tasks": [], "pending": [], "evidence": {}, "findings": {},
-            "referrals": {}, "reviews": [], "timings": [], "failures": [], "revision_round": 0, "referral_waves": 0,
-            "budget_exhausted": False, "status": "running", "answer": None, "narrative": "", "verification": []}
-        final = await self.graph.ainvoke(initial, {"recursion_limit": 80})
-        findings = sorted(final["findings"].values(), key=lambda f: (f.finding_id, f.version))
-        budget = self.gateway.budget
-        result = InvestigationResult(
-            run_id=self.run_id, case_id=case_id, status=final["status"], answer=final["answer"],
-            narrative=final["narrative"], limitations=final.get("limitations", []), verification=final["verification"],
-            findings=findings, reviews=final["reviews"], referrals=final["referrals"], tasks=final["tasks"],
-            timings=final["timings"], failures=final["failures"], trace=self.emit.events,
-            evidence=evidence_registry(final["evidence"]), budget_used=budget.used, budget_limit=budget.limit,
-            budget_denied=budget.denied, revision_rounds=final["revision_round"],
-            controlled_flaw=any(f.controlled_flaw for f in findings), usage=self.gateway.usage.total,
-            usage_by_agent=self.gateway.usage.by_agent(), elapsed_s=self.emit.now(), notes=final.get("notes", []))
-        self.emit.emit("run_end", status=result.status, model_calls=budget.used, outcome=(result.answer or {}).get("outcome"),
-                       total_tokens=result.usage.total_tokens, elapsed_s=round(result.elapsed_s, 1))
-        return result
+        info = {"case_id": case_id, "model": self.gateway.model, "budget_limit": self.gateway.budget.limit,
+                "max_tokens": self.config.max_tokens, "controlled_flaw": self.config.controlled_flaw, **self.trace_info}
+        with self.tracer.run(self.run_id, **info) as trace:
+            self.tracer.event("mcp_discovery", tools=self.discovered_tools)
+            self.emit.emit("run_start", case_id=case_id, model=self.gateway.model, budget_limit=self.gateway.budget.limit)
+            initial: InvestigationState = {
+                "run_id": self.run_id, "case_id": case_id, "tasks": [], "pending": [], "evidence": {}, "findings": {},
+                "referrals": {}, "reviews": [], "timings": [], "failures": [], "revision_round": 0, "referral_waves": 0,
+                "budget_exhausted": False, "status": "running", "answer": None, "narrative": "", "verification": []}
+            final = await self.graph.ainvoke(initial, {"recursion_limit": 80})
+            findings = sorted(final["findings"].values(), key=lambda f: (f.finding_id, f.version))
+            budget = self.gateway.budget
+            result = InvestigationResult(
+                run_id=self.run_id, case_id=case_id, status=final["status"], answer=final["answer"],
+                narrative=final["narrative"], limitations=final.get("limitations", []), verification=final["verification"],
+                findings=findings, reviews=final["reviews"], referrals=final["referrals"], tasks=final["tasks"],
+                timings=final["timings"], failures=final["failures"], trace=self.emit.events,
+                evidence=evidence_registry(final["evidence"]), budget_used=budget.used, budget_limit=budget.limit,
+                budget_denied=budget.denied, revision_rounds=final["revision_round"],
+                controlled_flaw=any(f.controlled_flaw for f in findings), usage=self.gateway.usage.total,
+                usage_by_agent=self.gateway.usage.by_agent(), elapsed_s=self.emit.now(), notes=final.get("notes", []))
+            self.emit.emit("run_end", status=result.status, model_calls=budget.used, outcome=(result.answer or {}).get("outcome"),
+                           total_tokens=result.usage.total_tokens, elapsed_s=round(result.elapsed_s, 1))
+            trace.finish(self._run_summary(result), level=_RUN_LEVEL.get(result.status), message=result.status)
+            return result
+
+    @staticmethod
+    def _run_summary(result: InvestigationResult) -> dict[str, Any]:
+        u = result.usage
+        return {"status": result.status, "outcome": (result.answer or {}).get("outcome"),
+                "unexplained_cents": (result.answer or {}).get("unexplained_cents"), "model_calls": result.budget_used,
+                "budget_limit": result.budget_limit, "budget_denied": result.budget_denied, "tasks": len(result.tasks),
+                "failures": len(result.failures), "revision_rounds": result.revision_rounds, "elapsed_s": round(result.elapsed_s, 2),
+                "tokens": {"prompt": u.prompt_tokens, "completion": u.completion_tokens, "reasoning": u.reasoning_tokens,
+                           "total": u.total_tokens, "truncated_replies": u.truncated_replies, "model_seconds": round(u.model_seconds, 2)},
+                "by_agent": {a: {"calls": t.calls, "total_tokens": t.total_tokens} for a, t in result.usage_by_agent.items()}}
 
     def _payload(self, state: InvestigationState, task: Task) -> dict[str, Any]:
         prior = state["findings"].get(task.prior_finding_key) if task.prior_finding_key else None

@@ -29,6 +29,7 @@ from inquestswarm.evaluation.judge import DEFAULT_EXPECTED, Judgment, judge
 from inquestswarm.llm import CallBudget, ModelGateway
 from inquestswarm.mcp_tools.client import McpToolbox
 from inquestswarm.mcp_tools.reconcile import open_readonly
+from inquestswarm.observability import Tracer, build_tracer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.graph import InvestigationResult, InvestigationWorkflow
 from inquestswarm.workflow.report import format_event, render_report
@@ -68,9 +69,13 @@ def list_cases(db_path: Path) -> list[tuple[str, str, str]]:
 
 
 async def run_case(case_id: str, *, db_path: Path, gateway: ModelGateway, run_id: str, config: WorkflowConfig,
-                   fault: str | None, progress: Callable[[TraceEvent], None], server_log: TextIO) -> InvestigationResult:
-    async with McpToolbox.open(db_path, run_id=run_id, fault=fault, errlog=server_log) as toolbox:
-        workflow = InvestigationWorkflow(gateway=gateway, toolbox=toolbox, run_id=run_id, config=config, progress=progress)
+                   fault: str | None, progress: Callable[[TraceEvent], None], server_log: TextIO,
+                   tracer: Tracer | None = None) -> InvestigationResult:
+    tracer = tracer or Tracer()
+    gateway.tracer = tracer  # the one gateway every model request passes through traces every attempt
+    async with McpToolbox.open(db_path, run_id=run_id, fault=fault, errlog=server_log, tracer=tracer) as toolbox:
+        workflow = InvestigationWorkflow(gateway=gateway, toolbox=toolbox, run_id=run_id, config=config, progress=progress,
+                                         tracer=tracer, trace_info={"fault": fault or "none"})
         return await workflow.run(case_id)
 
 
@@ -90,7 +95,8 @@ def _exit_code(j: Judgment) -> int:
 
 
 def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | None = None,
-         input_fn: Callable[[str], str] = input, out: TextIO | None = None, env: Mapping[str, str] | None = None) -> int:
+         input_fn: Callable[[str], str] = input, out: TextIO | None = None, env: Mapping[str, str] | None = None,
+         tracer: Tracer | None = None) -> int:
     out = out or sys.stdout
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(prog="inquestswarm", description="Multi-agent investigation of data discrepancies")
@@ -101,6 +107,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     parser.add_argument("--model", default=env.get("INQUEST_MODEL", DEFAULT_MODEL))
     parser.add_argument("--fault", help="controlled tool failure: make this MCP tool fail on every call")
     parser.add_argument("--controlled-flaw", action="store_true", help="inject a labelled wrong intermediate result")
+    parser.add_argument("--no-langfuse", action="store_true", help="do not send a Langfuse trace even if the keys are set")
     parser.add_argument("--log-dir", default="logs")
     parser.add_argument("-v", "--verbose", action="store_true", help="also write logs to stderr")
     args = parser.parse_args(argv)
@@ -124,6 +131,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     except SetupError as exc:
         say(str(exc))
         return EXIT_SETUP
+    tracer = tracer if tracer is not None else build_tracer(env, disabled=args.no_langfuse)
     flaw = args.controlled_flaw or env.get("INQUEST_CONTROLLED_FLAW", "").strip().lower() in {"1", "true", "yes"}
     config = WorkflowConfig(controlled_flaw=flaw)
 
@@ -143,7 +151,8 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
             stderr_handler.setFormatter(handler.formatter)
             logger.addHandler(stderr_handler)
         say(f"\nRun ID: {run_id}   case {case_id}   model {args.model}   budget {args.budget} model calls")
-        say(f"Logs: {log_dir / (run_id + '.log')}   fault: {args.fault or 'none'}   controlled flaw: {'ON' if flaw else 'off'}\n")
+        say(f"Logs: {log_dir / (run_id + '.log')}   fault: {args.fault or 'none'}   controlled flaw: {'ON' if flaw else 'off'}")
+        say(f"Langfuse: {tracer.description}\n")
         budget = CallBudget(args.budget, run_id=run_id)
         gateway = factory(budget, args.model)
 
@@ -154,18 +163,29 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
         try:
             with open(log_dir / f"{run_id}.server.log", "w") as server_log:
                 result = asyncio.run(run_case(case_id, db_path=db_path, gateway=gateway, run_id=run_id, config=config,
-                                              fault=args.fault, progress=progress, server_log=server_log))
+                                              fault=args.fault, progress=progress, server_log=server_log, tracer=tracer))
             say(render_report(result))
+            if tracer.enabled:
+                say(f"Langfuse trace: {tracer.trace_id}   (session id and trace name carry the run ID {run_id})")
             judgment = judge(result, Path(args.expected))  # the ground truth is read here, after the run
             say("\n" + render_judgment(judgment))
             return _exit_code(judgment)
         finally:
+            tracer.flush()  # a short-lived process must hand its spans over before it ends
             logger.removeHandler(handler)
             handler.close()
             if stderr_handler is not None:
                 logger.removeHandler(stderr_handler)
             logger.setLevel(previous_level)
 
+    try:
+        return _dispatch(args, say, one_run, cases, known, input_fn)
+    finally:
+        tracer.shutdown()
+
+
+def _dispatch(args: argparse.Namespace, say: Callable[[str], None], one_run: Callable[[str], int],
+              cases: list[tuple[str, str, str]], known: set[str], input_fn: Callable[[str], str]) -> int:
     if args.case:
         return one_run(args.case)
 
