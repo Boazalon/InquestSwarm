@@ -18,7 +18,7 @@ from inquestswarm.mcp_tools.evidence import EvidenceRow, make_evidence
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.registry import AgentRegistry
 from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, RunRecord, extract_json, specialist_validator
-from inquestswarm.workflow.state import SpecialistOutput
+from inquestswarm.workflow.state import Finding, SpecialistOutput
 from inquestswarm.workflow.trace import Emitter
 
 pytestmark = pytest.mark.anyio
@@ -226,7 +226,14 @@ async def test_the_larger_limit_is_capped(fake_provider):
 async def test_an_invalid_reply_that_was_not_truncated_keeps_the_limit(fake_provider):
     runtime, provider, _ = build(fake_provider, lambda body, n: say("prose") if n == 1 else say_json({"summary": "x"}))
     await ask(runtime, None, RunRecord(), tool_names=())
-    assert [b["max_tokens"] for b in provider.bodies] == [700, 700]
+    assert [b["max_tokens"] for b in provider.bodies] == [1400, 1400]
+
+
+async def test_the_default_retry_after_truncation_is_bounded_by_the_cap(fake_provider):
+    runtime, provider, budget = build(fake_provider, lambda body, n: say("{", finish="length"), limit=5)
+    with pytest.raises(AgentFailed):
+        await ask(runtime, None, RunRecord(), tool_names=())
+    assert [b["max_tokens"] for b in provider.bodies] == [1400, 2048] and provider.count == budget.used == 2
 
 
 async def test_an_invalid_reply_is_logged_with_finish_reason_tokens_and_a_bounded_tail(fake_provider):
@@ -239,3 +246,92 @@ async def test_an_invalid_reply_is_logged_with_finish_reason_tokens_and_a_bounde
     assert event.detail["finish_reason"] == "length" and event.detail["completion_tokens"] == 700
     assert event.detail["reasoning_tokens"] == 640 and event.detail["reply_chars"] == 505
     assert event.detail["reply_tail"].endswith('tail"') and len(event.detail["reply_tail"]) <= 160
+
+
+# --- schema-error feedback and capability rules (second live run) ----------------------------------------
+
+SEEN = {"EV-aaa111", "EV-bbb222"}
+
+
+def referral_reply(evidence_id):
+    return {"summary": "s", "findings": [{"cause": None, "claim": "c", "evidence_ids": ["EV-aaa111"],
+                                          "referral": {"capability": "ledger_coverage", "reason": "r", "evidence_id": evidence_id}}]}
+
+
+async def run_with_seen(fake_provider, responder, **extra):
+    runtime, provider, _ = build(fake_provider, responder)
+    out = await runtime.run(agent="sales_analyst", task_id="T1", phase="investigate", system="sys", user="usr",
+                            schema=SpecialistOutput, record=RunRecord(), validator=extra.pop("validator", specialist_validator),
+                            known_ids=SEEN, **extra)
+    return out, provider
+
+
+async def test_a_null_referral_evidence_id_is_explained_with_the_ids_the_agent_may_use(fake_provider):
+    replies = {1: say_json(referral_reply(None)), 2: say_json(referral_reply("EV-bbb222"))}
+    out, provider = await run_with_seen(fake_provider, lambda body, n: replies[n])
+    assert out.findings[0].referral.evidence_id == "EV-bbb222"
+    feedback = provider.bodies[1]["messages"][-1]["content"]
+    assert "findings.1.referral.evidence_id" in feedback and "null" in feedback
+    assert "EV-aaa111" in feedback and "EV-bbb222" in feedback  # the valid choices are named
+    assert "Input should be a valid string" not in feedback or "got null" in feedback
+
+
+async def test_an_unknown_referral_evidence_id_names_the_field_and_the_choices(fake_provider):
+    replies = {1: say_json(referral_reply("EV-zzz999")), 2: say_json(referral_reply("EV-aaa111"))}
+    _, provider = await run_with_seen(fake_provider, lambda body, n: replies[n])
+    feedback = provider.bodies[1]["messages"][-1]["content"]
+    assert "referral.evidence_id" in feedback and "EV-zzz999" in feedback
+    assert "EV-aaa111, EV-bbb222" in feedback and "referral to null" in feedback
+
+
+async def test_an_unknown_cited_evidence_id_names_evidence_ids_not_the_referral(fake_provider):
+    bad = {"summary": "s", "findings": [{"cause": None, "claim": "c", "evidence_ids": ["EV-zzz999"]}]}
+    _, provider = await run_with_seen(fake_provider, lambda body, n: say_json(bad) if n == 1 else say_json({"summary": "ok"}))
+    feedback = provider.bodies[1]["messages"][-1]["content"]
+    assert "evidence_ids" in feedback and "EV-zzz999" in feedback and "referral.evidence_id" not in feedback
+
+
+def claim(cause, **extra):
+    return SpecialistOutput.model_validate({"findings": [{"cause": cause, "claim": "c", "amount_cents": 100,
+                                                          "evidence_ids": ["EV-aaa111"], **extra}]})
+
+
+def test_a_cause_outside_the_roles_capabilities_is_rejected_with_the_three_ways_out():
+    with pytest.raises(ValueError) as exc:
+        specialist_validator(claim("scope_filter"), SEEN, allowed_causes=frozenset())
+    text = str(exc.value)
+    assert "scope_filter" in text and "not_in_ledger" in text and "none of your tools" in text
+    assert "cause to null" in text and "refer" in text and "ledger_coverage" in text and "withdraw" in text
+    specialist_validator(claim("timing_cutoff"), SEEN, allowed_causes=frozenset({"timing_cutoff"}))  # within capability
+    specialist_validator(claim(None, amount_cents=None), SEEN, allowed_causes=frozenset())  # abstaining is always allowed
+
+
+def previous(**kw):
+    base = dict(finding_id="T1.1", version=1, agent="finance_analyst", task_id="T1", cause="timing_cutoff", claim="c",
+                amount_cents=100, evidence_ids=["EV-aaa111"])
+    return Finding(**{**base, **kw})
+
+
+def test_a_revision_that_repeats_the_rejected_finding_unchanged_is_rejected():
+    with pytest.raises(ValueError) as exc:
+        specialist_validator(claim("timing_cutoff"), SEEN, prior=previous(), revising=True, binding=True)
+    assert "repeats" in str(exc.value) and "withdraw" in str(exc.value) and "refer" in str(exc.value)
+    specialist_validator(claim("timing_cutoff", amount_cents=150), SEEN, prior=previous(), revising=True, binding=True)  # changed
+    specialist_validator(claim("timing_cutoff", evidence_ids=["EV-aaa111", "EV-bbb222"]), SEEN, prior=previous(),
+                         revising=True, binding=True)
+
+
+def test_after_a_purely_qualitative_objection_the_analyst_may_stand_by_an_unchanged_finding():
+    specialist_validator(claim("timing_cutoff"), SEEN, prior=previous(), revising=True, binding=False)
+
+
+def test_a_revision_may_withdraw_only_its_own_previous_finding_and_must_say_something():
+    withdraw = SpecialistOutput.model_validate({"withdrawn": [{"finding_id": "T1.1", "reason": "unsupported"}]})
+    specialist_validator(withdraw, SEEN, prior=previous(), revising=True)
+    other = SpecialistOutput.model_validate({"withdrawn": [{"finding_id": "T5.5", "reason": "x"}]})
+    with pytest.raises(ValueError, match="only withdraw your previous finding T1.1"):
+        specialist_validator(other, SEEN, prior=previous(), revising=True)
+    with pytest.raises(ValueError, match="nothing to withdraw"):
+        specialist_validator(withdraw, SEEN)  # not a revision
+    with pytest.raises(ValueError, match="corrected finding or withdraw"):
+        specialist_validator(SpecialistOutput(), SEEN, prior=previous(), revising=True)

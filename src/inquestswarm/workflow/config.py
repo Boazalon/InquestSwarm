@@ -14,7 +14,7 @@ class WorkflowConfig:
     max_rounds: int = 2  # feedback-driven revision rounds (architecture section 5)
     max_referral_waves: int = 2
     max_tasks: int = 12
-    max_tokens: int = 700  # output-token limit per model call
+    max_tokens: int = 1400  # output-token limit per model call
     max_tokens_cap: int = 2048  # a reply cut off by the limit is retried with a doubled limit, never above this
     sample_rows: int = 8  # evidence rows shown to a model; it never sees full tables
     controlled_flaw: bool = False  # explicit demonstration of revision, always labelled in state, logs and report

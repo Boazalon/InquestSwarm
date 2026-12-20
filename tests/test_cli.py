@@ -101,7 +101,7 @@ def test_a_controlled_tool_failure_is_visible_and_judged_as_failed(db, tmp_path,
 
 
 def test_the_controlled_flaw_is_labelled_in_progress_and_report(db, tmp_path, fake_gateway):
-    code, text = run_cli(db, tmp_path, ["--case", "INV-1001", "--controlled-flaw"], fake_gateway(ScriptedAgents(dismiss_referrals=True)))
+    code, text = run_cli(db, tmp_path, ["--case", "INV-1001", "--controlled-flaw"], fake_gateway(ScriptedAgents(no_referrals=True)))
     assert code == 0 and "CONTROLLED FLAW injected" in text and "[CONTROLLED FLAW]" in text and "REVISE T2.1" in text
 
 

@@ -48,6 +48,8 @@ def format_event(e: TraceEvent) -> str | None:
         "referral_dismissed": f"referral {d.get('referral')} dismissed: {d.get('reason')}",
         "referral_skipped": f"referral {d.get('referral')} skipped ({d.get('reason')})",
         "route_fallback": f"ROUTE FALLBACK: {d.get('reason')}",
+        "dismissal_overruled": f"dismissal of {d.get('referral')} OVERRULED, delegating instead: {d.get('why')}",
+        "finding_withdrawn": f"{d.get('finding')} v{d.get('version')} WITHDRAWN: {d.get('reason')}",
         "controlled_flaw": f"CONTROLLED FLAW injected into {d.get('finding')}: {d.get('note')}",
         "finding_accepted": f"accepted {d.get('finding')} v{d.get('version')}",
         "revision_requested": (f"REVISE {d.get('finding')} v{d.get('version')} -> {d.get('to')}"
@@ -98,7 +100,7 @@ def render_report(r: InvestigationResult) -> str:
 
     out += ["", "Findings and review"]
     for f in r.findings:
-        flag = "  [CONTROLLED FLAW]" if f.controlled_flaw else ""
+        flag = ("  [CONTROLLED FLAW]" if f.controlled_flaw else "") + ("  [WITHDRAWN]" if f.withdrawn else "")
         out.append(f"  {f.finding_id} v{f.version} {f.agent}: {f.cause or 'no cause'} {cents(f.amount_cents)}{flag}")
     for review in r.reviews:
         for v in review.verdicts:

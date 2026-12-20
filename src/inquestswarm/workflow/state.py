@@ -43,9 +43,17 @@ class FindingDraft(_Model):
     referral: Referral | None = None
 
 
+class Withdrawal(_Model):
+    """A revision may give up the finding it was asked to defend, instead of repeating a claim it cannot support."""
+
+    finding_id: str
+    reason: str
+
+
 class SpecialistOutput(_Model):
     summary: str = ""
     findings: list[FindingDraft] = Field(default_factory=list)
+    withdrawn: list[Withdrawal] = Field(default_factory=list, description="revision only: the previous finding, withdrawn")
     unavailable: list[str] = Field(default_factory=list, description="evidence that could not be obtained")
 
 
@@ -58,6 +66,8 @@ class Finding(FindingDraft):
     task_id: str
     controlled_flaw: bool = False
     flaw_note: str | None = None
+    withdrawn: bool = False  # the agent gave this finding up in a revision; it claims nothing and is not reviewed again
+    withdrawal_reason: str | None = None
 
     @property
     def key(self) -> str:
@@ -82,6 +92,7 @@ class RouteDecision(_Model):
     agent: str | None = None
     question: str | None = None
     reason: str
+    covered_by: str | None = Field(default=None, description="dismiss only: the ACCEPTED finding that already answers it")
 
 
 class LeadRoute(_Model):
@@ -121,6 +132,7 @@ class Task(BaseModel):
     referral_id: str | None = None
     prior_finding_key: str | None = None
     feedback: str | None = None
+    binding: bool = False  # revision only: the rejection rested on a deterministic check, not only on the critique
 
 
 class TaskTiming(BaseModel):

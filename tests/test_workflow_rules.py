@@ -7,13 +7,19 @@ import pytest
 from inquestswarm.evaluation.scorer import SUPPORTING_OBSERVATIONS
 from inquestswarm.mcp_tools.evidence import EvidenceRow, make_evidence
 from inquestswarm.workflow.answer import assemble_answer, verify_answer
+from inquestswarm.mcp_tools.access import ROLE_TOOLS, TOOL_OBSERVATIONS
+from inquestswarm.workflow import prompts
+from inquestswarm.workflow.config import WorkflowConfig
+from inquestswarm.workflow.registry import AgentRegistry
 from inquestswarm.workflow.review import (
     CAUSE_FOR_OBSERVATION,
     OBSERVATIONS_FOR_CAUSE,
     check_finding,
     coverage_gaps,
+    dismissal_problem,
+    observable_causes,
 )
-from inquestswarm.workflow.state import Finding, current_findings
+from inquestswarm.workflow.state import Finding, FindingVerdict, Review, current_findings
 
 
 def row(obs, rid, amount):
@@ -141,3 +147,65 @@ def test_explained_requires_nothing_left_over_and_agreement_with_the_bridge():
 def test_insufficient_evidence_requires_a_material_unexplained_amount():
     answer, _ = assemble_answer("insufficient_evidence", [finding()], CASE, BRIDGE)
     assert any("insufficient_evidence" in p for p in verify_answer(answer, CASE, BRIDGE))
+
+
+# --- reliability rules learned from the second live run -----------------------------------------------
+
+def test_the_initial_output_allowance_is_1400_tokens_and_a_retry_is_capped():
+    config = WorkflowConfig()
+    assert config.max_tokens == 1400 and config.max_tokens_cap == 2048 and config.max_repairs == 1
+
+
+def test_every_tool_of_every_role_has_a_declared_observation_set():
+    assert {t for tools in ROLE_TOOLS.values() for t in tools} <= set(TOOL_OBSERVATIONS)
+
+
+def test_a_role_may_claim_only_causes_that_its_tools_can_show():
+    assert observable_causes("sales_analyst") == frozenset()  # sales_record_review is descriptive: it shows no cause
+    assert observable_causes("finance_analyst") == {"timing_cutoff", "refund_netting", "scope_filter"}
+    assert observable_causes("bi_analyst") == {"duplicate_load"}
+    assert all("fx_conversion" not in observable_causes(r) for r in ROLE_TOOLS)  # no tool can show it
+
+
+def test_specialist_prompts_list_only_the_causes_the_role_can_claim():
+    registry = AgentRegistry()
+    sales, finance = (prompts.specialist_system(r, registry) for r in ("sales_analyst", "finance_analyst"))
+    assert "scope_filter  " in finance and "timing_cutoff" in finance
+    assert "scope_filter  " not in sales and "timing_cutoff  " not in sales
+    assert "cannot claim any cause" in sales and "cause: null" in sales
+    assert "withdrawn" in sales  # the revision format offers the withdrawal
+
+
+def test_every_system_prompt_asks_for_a_concise_structured_reply():
+    registry = AgentRegistry()
+    texts = [prompts.specialist_system(r, registry) for r in ("sales_analyst", "finance_analyst", "bi_analyst")]
+    texts += [prompts.lead_plan_system(registry), prompts.lead_route_system(registry), prompts.lead_report_system(),
+              prompts.reviewer_system()]
+    for text in texts:
+        assert prompts.CONCISE in text, text[:60]
+    assert "at most" in prompts.CONCISE and "no commentary" in prompts.CONCISE
+
+
+def accepted_review(finding_id="T9.1", version=1):
+    verdict = FindingVerdict(finding_id=finding_id, version=version, verdict="accept", reason="ok")
+    return Review(round=1, verdicts=[verdict])
+
+
+def test_a_dismissal_needs_an_accepted_finding_that_answers_the_same_capability():
+    covering = finding(finding_id="T9.1", cause="scope_filter")  # scope_filter <-> ledger_coverage
+    reviews = [accepted_review()]
+    assert dismissal_problem("T9.1", "ledger_coverage", [covering], reviews) is None
+    assert "names no finding" in dismissal_problem(None, "ledger_coverage", [covering], reviews)
+    assert "unknown finding" in dismissal_problem("T7.7", "ledger_coverage", [covering], reviews)
+    assert "not accepted" in dismissal_problem("T9.1", "ledger_coverage", [covering], [])  # unreviewed = unverified
+    assert "not accepted" in dismissal_problem("T9.1", "ledger_coverage", [covering], [Review(round=1, verdicts=[
+        FindingVerdict(finding_id="T9.1", version=1, verdict="revise", reason="no")])])
+    assert "different capability" in dismissal_problem("T9.1", "revenue_recognition_timing", [covering], reviews)
+    assert "claims no cause" in dismissal_problem("T9.2", "ledger_coverage", [finding(finding_id="T9.2", cause=None, amount_cents=None)],
+                                                  [accepted_review("T9.2")])
+
+
+def test_a_withdrawn_finding_is_never_a_cause_claim():
+    withdrawn = finding(cause=None, amount_cents=None, withdrawn=True, withdrawal_reason="not supported")
+    assert withdrawn.withdrawn and check_finding(withdrawn, REGISTRY, BRIDGE) == []
+    assert [g.observation for g in coverage_gaps([withdrawn], BRIDGE)] == ["recognition_shift"]  # the gap re-opens

@@ -60,8 +60,14 @@ class ScriptedAgents:
     def __init__(self, *, latency_s: float = 0.0, plan: list[str] | None = None, bad_plan: bool = False,
                  finance_delta: int = 0, finance_always_wrong: bool = False, reviewer_objects: set[str] | None = None,
                  finance_tries: str | None = None, first_report_wrong: bool = False, dismiss_referrals: bool = False,
-                 route_to: str | None = None, sales_capability: str | None = None) -> None:
-        self.sales_capability = sales_capability
+                 route_to: str | None = None, sales_capability: str | None = None, no_referrals: bool = False,
+                 dismiss_covered_by: str | None = None, sales_overclaims: str | None = None, sales_stubborn: bool = False,
+                 finance_withdraws: bool = False, finance_repeats: bool = False) -> None:
+        # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
+        # sales_overclaims: sales asserts this cause although its tools cannot show it (until told otherwise, unless stubborn)
+        self.sales_capability = sales_capability or ("unregistered_capability" if no_referrals else None)
+        self.dismiss_covered_by, self.sales_overclaims, self.sales_stubborn = dismiss_covered_by, sales_overclaims, sales_stubborn
+        self.finance_withdraws, self.finance_repeats = finance_withdraws, finance_repeats
         self.latency_s, self.plan_override, self.bad_plan = latency_s, plan, bad_plan
         self.finance_delta, self.finance_always_wrong = finance_delta, finance_always_wrong
         self.reviewer_objects, self.finance_tries = set(reviewer_objects or ()), finance_tries
@@ -103,7 +109,8 @@ class ScriptedAgents:
         for r in block(user_text(body), "REFERRALS_JSON"):
             target = self.route_to or (r["candidates"][0] if r["candidates"] else None)
             if self.dismiss_referrals or target is None:
-                decisions.append({"referral_id": r["referral_id"], "action": "dismiss", "reason": "already covered"})
+                decisions.append({"referral_id": r["referral_id"], "action": "dismiss", "reason": "already covered",
+                                  "covered_by": self.dismiss_covered_by})
             else:
                 decisions.append({"referral_id": r["referral_id"], "action": "delegate", "agent": target,
                                   "question": f"Follow up on {r['evidence_id']}: {r['reason']}", "reason": "needed"})
@@ -148,6 +155,13 @@ class ScriptedAgents:
         if todo:
             return call_tools(*[(t, {"case_id": case_id}) for t in todo[:3]])
         revision = "REVIEWER_FEEDBACK:" in user_text(body)
+        previous = block(user_text(body), "PREVIOUS_FINDING_JSON")
+        if revision and role == "finance_analyst" and self.finance_withdraws:
+            with self._lock:
+                once, self.finance_withdraws = self.finance_withdraws, False
+            if once:
+                return say_json({"summary": "withdrawn", "findings": [], "withdrawn": [
+                    {"finding_id": previous["finding_id"], "reason": "my evidence does not support the amount"}]})
         findings, unavailable = [], []
         for r in tool_results(body):
             if "error" in r:
@@ -156,14 +170,24 @@ class ScriptedAgents:
             if r["row_count"] == 0:
                 continue
             obs = r["sample_rows"][0]["observation"]
-            if role == "sales_analyst":
+            if role == "sales_analyst" and self.sales_overclaims and (
+                    self.sales_stubborn or not any("Your reply was invalid" in (m.get("content") or "")
+                                                   for m in body["messages"] if m["role"] == "user")):
+                findings.append({"cause": self.sales_overclaims, "claim": f"sales side shows {obs}",
+                                 "amount_cents": r["amount_cents"], "evidence_ids": [r["evidence_id"]],
+                                 "confidence": "high", "referral": None})
+            elif role == "sales_analyst":
                 findings.append({"cause": None, "claim": f"sales side shows {obs}", "amount_cents": None,
                                  "evidence_ids": [r["evidence_id"]], "confidence": "medium",
                                  "referral": {"capability": self.sales_capability or SALES_REFERRAL[obs], "reason": f"sales shows {obs} records; "
                                               "the other system must explain them", "evidence_id": r["evidence_id"]}})
             elif obs in OBS_CAUSE:
                 amount = r["amount_cents"]
-                if role == "finance_analyst" and (self.finance_always_wrong or not revision):
+                if role == "finance_analyst" and self.finance_repeats and revision:
+                    amount = previous["amount_cents"]  # defends the same number unchanged
+                elif role == "finance_analyst" and self.finance_always_wrong and revision:
+                    amount += self.finance_delta + 10 * previous["version"]  # a different wrong number each time
+                elif role == "finance_analyst" and not revision:
                     amount += self.finance_delta
                 findings.append({"cause": OBS_CAUSE[obs], "claim": f"{r['row_count']} record(s) of {obs}",
                                  "amount_cents": amount, "evidence_ids": [r["evidence_id"]], "confidence": "high",

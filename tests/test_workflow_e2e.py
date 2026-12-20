@@ -17,11 +17,12 @@ from scripted_agents import ScriptedAgents
 
 from inquestswarm.evaluation.scorer import load_expected, score
 from inquestswarm.llm import CallBudget, ModelGateway
-from inquestswarm.mcp_tools.access import ROLE_TOOLS
+from inquestswarm.mcp_tools.access import ROLE_TOOLS, TOOL_OBSERVATIONS
 from inquestswarm.mcp_tools.client import McpToolbox
 from inquestswarm.synthetic.generate import generate
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.graph import InvestigationWorkflow
+from inquestswarm.workflow.state import Finding, FindingVerdict, Referral, ReferralRecord, Review
 
 REPO = Path(__file__).resolve().parent.parent
 EXPECTED = load_expected(REPO / "eval" / "expected.json")
@@ -146,12 +147,51 @@ async def test_a_finding_s_referral_is_resolved_from_the_registry_and_delegates_
     assert judged(result, "S6").passed
 
 
-async def test_the_lead_may_dismiss_a_referral_and_says_why(toolbox, fake_provider):
+async def test_a_dismissal_that_rests_on_an_unverified_finding_is_overruled_and_the_referral_is_delegated(toolbox, fake_provider):
     result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(dismiss_referrals=True))
-    dismissed = kinds(result, "referral_dismissed")
-    assert dismissed and all(e.detail["reason"] for e in dismissed)
-    assert all(r.status == "dismissed" for r in result.referrals.values() if r.from_agent == "sales_analyst")
-    assert len([t for t in result.tasks if t.origin == "referral"]) == 0 and judged(result, "S1").passed
+    overruled = kinds(result, "dismissal_overruled")
+    assert overruled and all("accepted" in e.detail["why"] or "names no finding" in e.detail["why"] for e in overruled)
+    assert not kinds(result, "referral_dismissed")
+    sales_referrals = [r for r in result.referrals.values() if r.from_agent == "sales_analyst"]
+    assert sales_referrals and all(r.status == "delegated" and r.task_id for r in sales_referrals)
+    assert [t for t in result.tasks if t.origin == "referral"] and judged(result, "S1").passed
+
+
+async def route_state(case_id, *, reviews):
+    evidence_id = "EV-0000000000aa"
+    covering = Finding(finding_id="T2.1", version=1, agent="finance_analyst", task_id="T2", cause="scope_filter", claim="c",
+                       amount_cents=100, evidence_ids=[evidence_id])
+    raised = Finding(finding_id="T1.1", version=1, agent="sales_analyst", task_id="T1", cause=None, claim="c",
+                     evidence_ids=[evidence_id])
+    referral = ReferralRecord(referral_id="R-T1.1v1", from_agent="sales_analyst", finding_key=raised.key,
+                              referral=Referral(capability="ledger_coverage", reason="r", evidence_id=evidence_id))
+    return {"case_id": case_id, "tasks": [], "pending": [], "evidence": {}, "findings": {covering.key: covering, raised.key: raised},
+            "referrals": {referral.referral_id: referral}, "reviews": reviews, "failures": [], "referral_waves": 0,
+            "budget_exhausted": False}
+
+
+async def route_once(toolbox, fake_provider, agents, state):
+    provider = fake_provider(agents)
+    gateway = ModelGateway(CallBudget(10, run_id="route"), model="fake/model", api_key=FAKE_KEY, base_url="http://fake.test/v1",
+                           http_client=provider.sync_client(), async_http_client=provider.async_client(),
+                           sleep=lambda _s: None, backoff_s=0)
+    workflow = InvestigationWorkflow(gateway=gateway, toolbox=toolbox, run_id="route")
+    return await workflow._route(state, after_review=True), workflow
+
+
+async def test_a_dismissal_citing_an_accepted_finding_of_the_same_capability_is_honoured(toolbox, fake_provider):
+    accepted = Review(round=1, verdicts=[FindingVerdict(finding_id="T2.1", version=1, verdict="accept", reason="ok")])
+    agents = ScriptedAgents(dismiss_referrals=True, dismiss_covered_by="T2.1")
+    update, workflow = await route_once(toolbox, fake_provider, agents, await route_state(CASE["S1"], reviews=[accepted]))
+    assert update["referrals"]["R-T1.1v1"].status == "dismissed" and not update["tasks"]
+    assert [e.kind for e in workflow.emit.events if e.kind == "dismissal_overruled"] == []
+
+
+async def test_the_same_dismissal_is_overruled_while_the_covering_finding_is_not_accepted(toolbox, fake_provider):
+    agents = ScriptedAgents(dismiss_referrals=True, dismiss_covered_by="T2.1")
+    update, workflow = await route_once(toolbox, fake_provider, agents, await route_state(CASE["S1"], reviews=[]))
+    assert update["referrals"]["R-T1.1v1"].status == "delegated" and [t.agent for t in update["tasks"]] == ["finance_analyst"]
+    assert any(e.kind == "dismissal_overruled" and "not accepted" in e.detail["why"] for e in workflow.emit.events)
 
 
 async def test_a_referral_for_an_unknown_capability_stays_visible_and_unresolved(toolbox, fake_provider):
@@ -177,7 +217,7 @@ async def test_the_reviewers_coverage_gap_delegates_the_agent_that_was_missing(t
 # --- feedback and revision ---------------------------------------------------------------------------
 
 async def test_the_reviewer_sends_a_wrong_amount_back_and_the_same_analyst_revises_it(toolbox, fake_provider):
-    result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(finance_delta=100, dismiss_referrals=True))
+    result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(finance_delta=100, no_referrals=True))
     versions = [(f.finding_id, f.version, f.amount_cents, f.agent) for f in result.findings if f.cause]
     assert versions == [("T2.1", 1, 296_750, "finance_analyst"), ("T2.1", 2, 296_650, "finance_analyst")]
     first, second = result.reviews[0], result.reviews[1]
@@ -193,7 +233,7 @@ async def test_the_reviewer_sends_a_wrong_amount_back_and_the_same_analyst_revis
 
 async def test_the_controlled_flaw_is_labelled_everywhere_and_gets_revised(toolbox, fake_provider, caplog):
     caplog.set_level(logging.INFO, logger="inquestswarm.workflow")
-    result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(dismiss_referrals=True),
+    result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(no_referrals=True),
                                    config=WorkflowConfig(controlled_flaw=True))
     v1 = next(f for f in result.findings if f.finding_id == "T2.1" and f.version == 1)
     v2 = next(f for f in result.findings if f.finding_id == "T2.1" and f.version == 2)
@@ -211,7 +251,7 @@ async def test_without_the_flag_nothing_is_flawed(toolbox, fake_provider):
 
 async def test_a_qualitative_objection_by_the_reviewer_also_triggers_a_revision(toolbox, fake_provider):
     result, *_ = await investigate(toolbox, fake_provider, "S2",
-                                   ScriptedAgents(reviewer_objects={"T2.1"}, dismiss_referrals=True))
+                                   ScriptedAgents(reviewer_objects={"T2.1"}, no_referrals=True))
     first = next(v for v in result.reviews[0].verdicts if v.finding_id == "T2.1")
     assert first.verdict == "revise" and not first.deterministic_problems and "beyond the evidence" in first.llm_reason
     assert [f.version for f in result.findings if f.finding_id == "T2.1"] == [1, 2]
@@ -219,7 +259,7 @@ async def test_a_qualitative_objection_by_the_reviewer_also_triggers_a_revision(
 
 
 async def test_revision_is_bounded_and_an_unresolved_finding_is_not_reported(toolbox, fake_provider):
-    agents = ScriptedAgents(finance_delta=100, finance_always_wrong=True, dismiss_referrals=True)
+    agents = ScriptedAgents(finance_delta=100, finance_always_wrong=True, no_referrals=True)
     result, _, _, budget = await investigate(toolbox, fake_provider, "S1", agents)
     assert [f.version for f in result.findings if f.finding_id == "T2.1"] == [1, 2, 3]
     assert result.revision_rounds == 2 and kinds(result, "finding_unresolved")
@@ -264,7 +304,7 @@ async def test_a_malformed_lead_plan_falls_back_to_the_case_sources(toolbox, fak
 
 
 async def test_an_inconsistent_lead_report_is_sent_back_once_with_the_verification_problems(toolbox, fake_provider):
-    result, agents, *_ = await investigate(toolbox, fake_provider, "S2", ScriptedAgents(first_report_wrong=True, dismiss_referrals=True))
+    result, agents, *_ = await investigate(toolbox, fake_provider, "S2", ScriptedAgents(first_report_wrong=True, no_referrals=True))
     assert kinds(result, "report_rejected") and agents.count("lead_investigator", "report") == 2
     assert result.verification == [] and judged(result, "S2").passed
 
@@ -315,3 +355,60 @@ async def test_the_result_aggregates_token_usage_and_elapsed_time(toolbox, fake_
     last_end = max(t.end_s for t in result.timings)
     assert result.elapsed_s >= last_end > 0
     assert usage.model_seconds > result.concurrency[0].wall_s  # overlapping calls add up to more than wall time
+
+
+# --- reliability: the failures of the second live run -------------------------------------------------------
+
+@pytest.mark.parametrize("sid", sorted(CASE))
+async def test_declared_tool_observations_cover_what_every_tool_returns(toolbox, sid):
+    for role, tools in ROLE_TOOLS.items():
+        for tool in sorted(tools - {"trace_order"}):
+            evidence = await toolbox.for_role(role).call(tool, case_id=CASE[sid])
+            extra = {r.observation for r in evidence.rows} - TOOL_OBSERVATIONS[tool]
+            assert not extra, f"{tool} returned undeclared observations {extra}"
+
+
+async def test_the_default_output_allowance_is_1400_tokens_for_every_request_of_a_clean_run(toolbox, fake_provider):
+    result, _, provider, budget = await investigate(toolbox, fake_provider, "S1")
+    assert {b["max_tokens"] for b in provider.bodies} == {1400} and provider.count == budget.used == result.budget_used
+
+
+async def test_a_claim_no_sales_tool_can_support_is_rejected_before_review_and_the_analyst_abstains(toolbox, fake_provider):
+    agents = ScriptedAgents(sales_overclaims="scope_filter", no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    invalid = [e for e in kinds(result, "output_invalid") if e.agent == "sales_analyst"]
+    assert invalid and "not_in_ledger" in invalid[0].detail["problem"] and "none of your tools" in invalid[0].detail["problem"]
+    assert all(f.cause is None for f in result.findings if f.agent == "sales_analyst")
+    assert not any(v.finding_id.startswith("T1") and v.verdict == "revise" for r in result.reviews for v in r.verdicts)
+    assert judged(result, "S1").passed
+
+
+async def test_a_stubborn_unsupported_claim_never_reaches_the_findings(toolbox, fake_provider):
+    agents = ScriptedAgents(sales_overclaims="scope_filter", sales_stubborn=True, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    assert [f for f in result.findings if f.agent == "sales_analyst"] == []  # the task failed, nothing was posted
+    assert any(f.kind == "malformed_output" and f.agent == "sales_analyst" for f in result.failures)
+    assert result.status == "degraded" and judged(result, "S1").passed  # finance's own finding still explains the gap
+
+
+async def test_a_revision_can_withdraw_the_finding_instead_of_defending_it(toolbox, fake_provider):
+    agents = ScriptedAgents(finance_delta=100, finance_withdraws=True, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    versions = [f for f in result.findings if f.finding_id == "T2.1"]
+    assert [f.version for f in versions] == [1, 2] and versions[1].withdrawn and versions[1].cause is None
+    assert versions[1].withdrawal_reason == "my evidence does not support the amount"
+    assert kinds(result, "finding_withdrawn")[0].detail["finding"] == "T2.1"
+    reviewed = [(v.finding_id, v.version) for r in result.reviews for v in r.verdicts]
+    assert ("T2.1", 2) not in reviewed  # a withdrawn finding is not reviewed again
+    assert not any(e.detail.get("finding") == "T2.1" for e in kinds(result, "finding_unresolved"))
+    assert all(c["amount_cents"] != 296_750 for c in (result.answer or {"causes": []})["causes"])  # the wrong number is gone
+
+
+async def test_a_revision_that_defends_the_same_finding_unchanged_is_blocked(toolbox, fake_provider):
+    agents = ScriptedAgents(finance_delta=100, finance_repeats=True, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    blocked = [e for e in kinds(result, "output_invalid") if e.agent == "finance_analyst" and "repeats" in e.detail["problem"]]
+    assert blocked and "withdraw" in blocked[0].detail["problem"]
+    assert [f.version for f in result.findings if f.finding_id == "T2.1"] == [1]  # the repeat was never recorded
+    assert any(f.kind == "malformed_output" and f.agent == "finance_analyst" for f in result.failures)
+    assert result.status == "degraded" and all(c["amount_cents"] != 296_750 for c in result.answer["causes"])

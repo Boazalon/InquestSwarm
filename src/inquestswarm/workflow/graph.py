@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from functools import partial
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
@@ -37,7 +38,7 @@ from inquestswarm.workflow import prompts
 from inquestswarm.workflow.answer import assemble_answer, default_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.registry import AgentRegistry
-from inquestswarm.workflow.review import check_finding, coverage_gaps
+from inquestswarm.workflow.review import check_finding, coverage_gaps, dismissal_problem, observable_causes
 from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, RunRecord, render_evidence, specialist_validator
 from inquestswarm.workflow.state import (
     Failure,
@@ -303,7 +304,10 @@ class InvestigationWorkflow:
                 system=prompts.specialist_system(task.agent, self.registry),
                 user=prompts.specialist_user(task, payload["case_id"], trigger=payload["trigger"], prior=payload["prior"]),
                 schema=SpecialistOutput, record=record, role=self.roles[task.agent],
-                tool_names=tuple(sorted(ROLE_TOOLS[task.agent])), validator=specialist_validator,
+                tool_names=tuple(sorted(ROLE_TOOLS[task.agent])),
+                validator=partial(specialist_validator, allowed_causes=observable_causes(task.agent),
+                                  prior=payload["prior"], revising=payload["prior"] is not None,
+                                  binding=task.binding),
                 known_ids=set(payload["known_ids"]))
             findings, referrals = self._build_findings(task, out, payload["prior"])
         except BudgetExhausted:
@@ -325,7 +329,9 @@ class InvestigationWorkflow:
         findings: dict[str, Finding] = {}
         referrals: dict[str, ReferralRecord] = {}
         revised_index = None
-        if prior is not None and out.findings:
+        withdrawn = {w.finding_id: w.reason for w in out.withdrawn}
+        gives_up = prior is not None and prior.finding_id in withdrawn
+        if prior is not None and out.findings and not gives_up:
             revised_index = next((i for i, d in enumerate(out.findings) if d.cause == prior.cause), 0)
         for i, draft in enumerate(out.findings):
             if i == revised_index and prior is not None:
@@ -345,6 +351,15 @@ class InvestigationWorkflow:
                 self.emit.emit("referral_raised", agent=task.agent, task_id=task.task_id, referral=rid,
                                capability=finding.referral.capability, reason=finding.referral.reason[:160],
                                trigger_evidence=finding.referral.evidence_id)
+        if prior is not None and gives_up:
+            # The analyst gives the claim up: a new version that claims nothing, kept for the record and never reviewed again.
+            reason = withdrawn[prior.finding_id]
+            gone = prior.model_copy(update={"version": prior.version + 1, "cause": None, "amount_cents": None, "referral": None,
+                                            "confidence": "low", "withdrawn": True, "withdrawal_reason": reason,
+                                            "task_id": task.task_id, "controlled_flaw": False, "flaw_note": None})
+            findings[gone.key] = gone
+            self.emit.emit("finding_withdrawn", agent=task.agent, task_id=task.task_id, finding=gone.finding_id,
+                           version=gone.version, reason=reason[:160])
         return findings, referrals
 
     # --- Lead: routing referrals ---------------------------------------------------------------------
@@ -382,7 +397,9 @@ class InvestigationWorkflow:
             return {"referrals": updated, "pending": []}
 
         failures: list[Failure] = []
-        decisions: dict[str, tuple[str, str | None, str, str]] = {}  # id -> (action, agent, question, reason)
+        decisions: dict[str, tuple[str, str | None, str, str, str | None]] = {}  # id -> (action, agent, question, reason, covered_by)
+        current = [f for f in current_findings(state["findings"]) if not f.withdrawn]
+        verified = [f.finding_id for f in current if (v := verdict_for(state["reviews"], f)) and v.verdict == "accept"]
         capacity = self.config.max_tasks - len(state["tasks"])
         record = RunRecord()
         delegable = {c.role for c in self.registry.delegable()}
@@ -398,11 +415,11 @@ class InvestigationWorkflow:
         try:
             out = await self.runtime.run(agent="lead_investigator", task_id="route", phase="route",
                                          system=prompts.lead_route_system(self.registry),
-                                         user=prompts.route_user(offered, current_findings(state["findings"]),
-                                                                 len(state["tasks"]), self.config.max_tasks),
+                                         user=prompts.route_user(offered, current, len(state["tasks"]),
+                                                                 self.config.max_tasks, verified),
                                          schema=LeadRoute, record=record, validator=validate)
             for d in out.decisions:
-                decisions[d.referral_id] = (d.action, d.agent, d.question or "", d.reason)
+                decisions[d.referral_id] = (d.action, d.agent, d.question or "", d.reason, d.covered_by)
         except BudgetExhausted:
             failures.append(self._exhausted("lead_investigator", "route"))
             return {"referrals": updated, "failures": failures, "budget_exhausted": True, "pending": []}
@@ -412,15 +429,24 @@ class InvestigationWorkflow:
             self.emit.emit("route_fallback", agent="lead_investigator", reason=str(exc)[:160])
             for o in offered:  # deterministic fallback: the first resolved candidate takes each referral
                 decisions[o["referral_id"]] = ("delegate", o["candidates"][0],
-                                               f"Follow up on evidence {o['evidence_id']}: {o['reason']}", "route fallback")
+                                               f"Follow up on evidence {o['evidence_id']}: {o['reason']}", "route fallback", None)
 
         new_tasks: list[Task] = []
         ids = self._next_task_ids(state, len(offered))
         wave = self._next_wave(state)
         for o in offered:
             k = o["referral_id"]
-            action, agent, question, reason = decisions.get(k, ("dismiss", None, "", "no decision was made"))
+            action, agent, question, reason, covered_by = decisions.get(k, ("dismiss", None, "", "no decision was made", None))
             r = updated[k]
+            if action == "dismiss":
+                # A dismissal must rest on a finding the reviewer accepted. Otherwise a claim that was never verified
+                # (and may be rejected a moment later) would silently remove the very check that could test it.
+                problem = dismissal_problem(covered_by, o["capability"], current, state["reviews"])
+                if problem is not None:
+                    self.emit.emit("dismissal_overruled", agent="lead_investigator", referral=k, why=problem,
+                                   lead_reason=reason[:160])
+                    action, agent, question = "delegate", o["candidates"][0], ""
+                    reason = f"dismissal overruled: {problem}"[:300]
             if action == "delegate" and agent and len(new_tasks) < capacity:
                 task = Task(task_id=ids[len(new_tasks)], agent=agent,
                             question=question or f"Follow up on evidence {o['evidence_id']}: {o['reason']}",
@@ -461,7 +487,7 @@ class InvestigationWorkflow:
 
         reviews_so_far = state["reviews"]
         current = current_findings(state["findings"])
-        to_review = [f for f in current
+        to_review = [f for f in current if not f.withdrawn
                      if (v := verdict_for(reviews_so_far, f)) is None or v.verdict != "accept"]
         flawed: dict[str, Finding] = {}
         if self.config.controlled_flaw and not any(f.controlled_flaw for f in state["findings"].values()):
@@ -527,7 +553,7 @@ class InvestigationWorkflow:
                     feedback = "; ".join(reasons) + (f". Required: {', '.join(required)}" if required else "")
                     revision_tasks.append(Task(task_id=ids[len(revision_tasks)], agent=f.agent, origin="revision", wave=wave,
                                                question=f"Revise finding {f.finding_id} (version {f.version}).",
-                                               prior_finding_key=f.key, feedback=feedback))
+                                               prior_finding_key=f.key, feedback=feedback, binding=bool(problems)))
                     self.emit.emit("revision_requested", agent="evidence_reviewer", task_id=task_id, finding=f.finding_id,
                                    version=f.version, to=f.agent, feedback=feedback[:300], controlled_flaw=f.controlled_flaw)
                 else:

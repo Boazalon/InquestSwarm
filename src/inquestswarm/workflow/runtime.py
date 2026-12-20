@@ -26,7 +26,8 @@ from inquestswarm.llm import ModelGateway
 from inquestswarm.mcp_tools.client import ToolAccessDenied, ToolCallFailed
 from inquestswarm.mcp_tools.evidence import Evidence
 from inquestswarm.workflow.config import WorkflowConfig
-from inquestswarm.workflow.state import Failure, StoredEvidence
+from inquestswarm.workflow.review import CAUSE_CAPABILITY, OBSERVATIONS_FOR_CAUSE
+from inquestswarm.workflow.state import Failure, Finding, StoredEvidence
 from inquestswarm.workflow.trace import Emitter
 
 M = TypeVar("M", bound=BaseModel)
@@ -89,21 +90,79 @@ def render_evidence(ev: Evidence, sample_rows: int) -> dict[str, Any]:
     return out
 
 
-def specialist_validator(output: Any, known: set[str]) -> None:
-    """Findings may cite only evidence the agent has actually seen; a cause claim needs evidence and an amount."""
+def _describe(value: Any) -> str:
+    if value is None:
+        return "null"
+    if isinstance(value, str):
+        return repr(value[:40])
+    return type(value).__name__ if isinstance(value, (list, dict)) else repr(value)
+
+
+def _problem_text(exc: Exception, known: set[str] | frozenset[str] = frozenset()) -> str:
+    """What was wrong, where, what was sent instead, and, for evidence IDs, which values are valid.
+
+    List positions are counted from 1 here, like the "finding 1" of the semantic checks, so the two kinds of
+    feedback never disagree about which finding is meant.
+    """
+    if not isinstance(exc, ValidationError):
+        return str(exc)
+    parts = []
+    for e in exc.errors()[:6]:
+        path = ".".join(str(p + 1) if isinstance(p, int) else str(p) for p in e["loc"]) or "reply"
+        got = "missing" if e["type"] == "missing" else _describe(e.get("input"))
+        hint = ""
+        if known and path.rsplit(".", 1)[-1] in ("evidence_id", "evidence_ids"):
+            hint = f" Use evidence IDs you have seen: {', '.join(sorted(known))}."
+            if path.endswith("referral.evidence_id"):
+                hint += " If nothing you saw triggered the referral, set referral to null."
+        parts.append(f"{path}: {e['msg']} (got {got}).{hint}")
+    return " ".join(parts)
+
+
+def specialist_validator(output: Any, known: set[str], *, allowed_causes: frozenset[str] | None = None,
+                         prior: Finding | None = None, revising: bool = False,
+                         binding: bool = False) -> None:
+    """Semantic checks on a specialist's answer, with feedback that names the field, the value and a way out.
+
+    - findings cite only evidence the agent has seen (checked per field: ``evidence_ids`` or ``referral.evidence_id``);
+    - a cause claim has evidence and an amount, and only causes the role's tools can show (``allowed_causes``);
+    - a revision either corrects its finding with something new, refers it, or withdraws it. When the rejection rested on a
+      deterministic check (``binding``) it may not repeat the finding unchanged; after a purely qualitative objection it may stand by it.
+    """
+    seen = ", ".join(sorted(known)) or "none"
     for i, f in enumerate(output.findings, 1):
-        unknown = [e for e in f.evidence_ids + ([f.referral.evidence_id] if f.referral else []) if e not in known]
+        unknown = [e for e in f.evidence_ids if e not in known]
         if unknown:
-            raise ValueError(f"finding {i} cites evidence you have not seen: {', '.join(unknown)}. "
-                             f"Evidence IDs available to you: {', '.join(sorted(known)) or 'none'}")
+            raise ValueError(f"finding {i}: evidence_ids cites evidence you have not seen: {', '.join(unknown)}. "
+                             f"Evidence IDs you have seen: {seen}")
+        if f.referral is not None and f.referral.evidence_id not in known:
+            raise ValueError(f"finding {i}: referral.evidence_id {f.referral.evidence_id!r} is not evidence you have seen. "
+                             f"Use the ID of the evidence that made you refer, one of: {seen}; or set referral to null")
+        if f.cause is not None and allowed_causes is not None and f.cause not in allowed_causes:
+            kinds = ", ".join(sorted(OBSERVATIONS_FOR_CAUSE.get(f.cause, ()))) or "rows no tool produces"
+            capability = CAUSE_CAPABILITY.get(f.cause)
+            refer = f"refer it (capability {capability})" if capability else "refer it to the capability that can show it"
+            raise ValueError(f"finding {i} claims {f.cause}, which needs rows observed as {kinds}; none of your tools can "
+                             f"produce them. Instead set cause to null (abstain) and report only what you saw, or {refer} so "
+                             f"that an agent with the right tools examines it, or withdraw it (leave it out)")
         if f.cause is not None and (f.amount_cents is None or not f.evidence_ids):
             raise ValueError(f"finding {i} claims {f.cause} without amount_cents and evidence_ids")
-
-
-def _problem_text(exc: Exception) -> str:
-    if isinstance(exc, ValidationError):
-        return "; ".join(f"{'.'.join(map(str, e['loc'])) or 'reply'}: {e['msg']}" for e in exc.errors()[:6])
-    return str(exc)
+    if output.withdrawn:
+        if not revising or prior is None:
+            raise ValueError("nothing to withdraw: this is not a revision of one of your findings; leave the claim out")
+        other = [w.finding_id for w in output.withdrawn if w.finding_id != prior.finding_id]
+        if other:
+            raise ValueError(f"you can only withdraw your previous finding {prior.finding_id}, not {', '.join(other)}")
+    if revising and prior is not None:
+        withdrew = any(w.finding_id == prior.finding_id for w in output.withdrawn)
+        if not withdrew and not output.findings:
+            raise ValueError(f"a revision must contain a corrected finding or withdraw the previous one ({prior.finding_id})")
+        same = (prior.cause, prior.amount_cents, frozenset(prior.evidence_ids))
+        if binding and not withdrew and prior.cause is not None and any(
+                (f.cause, f.amount_cents, frozenset(f.evidence_ids)) == same for f in output.findings):
+            raise ValueError(f"your revision repeats {prior.finding_id} unchanged (same cause, amount, evidence) although it was "
+                             "rejected on a binding check. Do not defend it again: add new evidence and change it, or refer it "
+                             "(cause null plus a referral), or withdraw it (withdrawn)")
 
 
 class AgentRuntime:
@@ -148,13 +207,13 @@ class AgentRuntime:
                     validator(output, set(known_ids) | set(record.evidence))
                 return output
             except (ValueError, ValidationError) as exc:
-                problem = _problem_text(exc)
+                problem = _problem_text(exc, set(known_ids) | set(record.evidence))
                 repairs += 1
                 finish = response.choices[0].finish_reason
                 usage = response.usage
                 reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
                 self.emitter.emit("output_invalid", agent=agent, task_id=task_id, phase=phase, repair=repairs,
-                                  problem=problem[:200], finish_reason=finish, max_tokens=max_tokens,
+                                  problem=problem[:300], finish_reason=finish, max_tokens=max_tokens,
                                   completion_tokens=usage.completion_tokens if usage else None,
                                   reasoning_tokens=reasoning, reply_chars=len(text), reply_tail=text[-160:])
                 if repairs > self.config.max_repairs:

@@ -11,18 +11,41 @@ import json
 from typing import Any
 
 from inquestswarm.workflow.registry import AgentRegistry
+from inquestswarm.workflow.review import CAUSE_CAPABILITY, observable_causes
 from inquestswarm.workflow.state import Finding, Task
 
-CAUSES = """Causes you may claim (closed list) and the evidence that can show each:
-- timing_cutoff   : rows observed as recognition_shift (revenue recognized in a different month than ordered)
-- refund_netting  : rows observed as refund_not_netted (a sales refund with no netted ledger entry)
-- scope_filter    : rows observed as not_in_ledger (completed orders absent from the ledger; check is_test_order and
-                    the metric definitions from get_case: a metric may count internal QA test orders)
-- duplicate_load  : rows observed as duplicate_rows (orders loaded more than once into BI)
-- fx_conversion   : no tool can show this yet; never claim it
-A tool reports observations (facts about records). Turning them into a cause is YOUR inference; a cause
-without matching observation rows is an unsupported claim and will be rejected. Records that are linked to no
-order (observation unlinked_entry) are not a cause: report them, do not invent one."""
+CONCISE = ("Be concise: at most 4 findings, every string at most 30 words, no commentary, no markdown, no text outside "
+           "the single JSON object. Think briefly; a long deliberation can use up the output limit and cut the JSON off.")
+
+CAUSE_LINES = {
+    "timing_cutoff": "- timing_cutoff   : rows observed as recognition_shift (revenue recognized in a different month than ordered)",
+    "refund_netting": "- refund_netting  : rows observed as refund_not_netted (a sales refund with no netted ledger entry)",
+    "scope_filter": "- scope_filter    : rows observed as not_in_ledger (completed orders absent from the ledger; check is_test_order and\n"
+                    "                    the metric definitions from get_case: a metric may count internal QA test orders)",
+    "duplicate_load": "- duplicate_load  : rows observed as duplicate_rows (orders loaded more than once into BI)",
+}
+CLAIMABLE_ORDER = tuple(CAUSE_LINES)
+ALL_CAUSES = (*CLAIMABLE_ORDER, "fx_conversion")
+
+
+def causes_block(allowed: frozenset[str]) -> str:
+    """The causes THIS role may claim: only those its own tools can show (the validator enforces the same set)."""
+    mine = [c for c in CLAIMABLE_ORDER if c in allowed]
+    others = [c for c in ALL_CAUSES if c not in allowed]
+    if mine:
+        text = ("Causes you may claim (closed list) and the evidence that can show each:\n"
+                + "\n".join(CAUSE_LINES[c] for c in mine))
+    else:
+        text = ("You cannot claim any cause: your tools show records, not why they differ. Always answer with cause: null, "
+                "say what the records show, and refer the question to the capability that can examine it.")
+    text += ("\nA tool reports observations (facts about records). Turning them into a cause is YOUR inference; a cause "
+             "without matching observation rows is an unsupported claim and will be rejected.")
+    if mine and others:
+        text += (f"\nYou cannot claim: {', '.join(others)} (no tool of yours shows them). For those use cause: null and a "
+                 f"referral; capabilities: " + ", ".join(f"{c} -> {CAUSE_CAPABILITY[c]}" for c in others if c in CAUSE_CAPABILITY) + ".")
+    text += ("\nRecords that are linked to no order (observation unlinked_entry) are not a cause: report them, do not invent one.")
+    return text
+
 
 SPECIALIST_FORMAT = """Work in this order: pick tools yourself (arguments are IDs only), read what they return, then answer.
 Final reply: ONLY one JSON object, no prose:
@@ -34,10 +57,13 @@ Final reply: ONLY one JSON object, no prose:
                "confidence": "low" | "medium" | "high",
                "referral": null | {"capability": "<one capability from the registry>", "reason": "<why>",
                                    "evidence_id": "<the evidence that made you refer>"}}],
- "unavailable": ["<evidence you needed but could not get, e.g. a tool that failed>"]}
-Rules: cite only evidence IDs you have seen. Copy amounts; amounts are signed cents (gap = A - B). If a tool fails,
+ "unavailable": ["<evidence you needed but could not get, e.g. a tool that failed>"],
+ "withdrawn": []}
+"withdrawn" is used only in a revision: [{"finding_id": "<your previous finding>", "reason": "<why you give it up>"}].
+Rules: cite only evidence IDs you have seen; referral.evidence_id is one of them, or referral is null. Copy amounts; amounts are signed cents (gap = A - B). If a tool fails,
 say so in "unavailable" and do not guess the cause. If your finding points at another system's data, add a referral
-for the capability that can examine it instead of claiming a cause you cannot support."""
+for the capability that can examine it instead of claiming a cause you cannot support. A rejected claim is not defended
+by repeating it: correct it with new evidence, refer it, or withdraw it."""
 
 ROLE_BRIEF = {
     "sales_analyst": """You are the Sales Analyst of an investigation team.
@@ -64,8 +90,8 @@ def tag(role: str, phase: str) -> str:
 
 def specialist_system(role: str, registry: AgentRegistry) -> str:
     capabilities = ", ".join(registry.capabilities())
-    return (f"{tag(role, 'investigate')}\n{ROLE_BRIEF[role]}\n\n{CAUSES}\n\n{SPECIALIST_FORMAT}\n"
-            f"Capabilities you may refer to: {capabilities}.")
+    return (f"{tag(role, 'investigate')}\n{ROLE_BRIEF[role]}\n\n{causes_block(observable_causes(role))}\n\n{SPECIALIST_FORMAT}\n"
+            f"Capabilities you may refer to: {capabilities}.\n{CONCISE}")
 
 
 def lead_plan_system(registry: AgentRegistry) -> str:
@@ -78,7 +104,8 @@ Plan the first wave. Read the case with get_case, form hypotheses (timing, refun
 pipeline duplicates, unexplained records), then delegate at least TWO independent investigations to different delegable
 agents, each with a focused question. Independent means they can run at the same time. Prefer the analysts of the two
 systems the figures come from; add others only when a hypothesis needs them.
-Final reply: ONLY JSON: {{"hypotheses": ["..."], "delegations": [{{"agent": "<role>", "question": "<focused question>"}}]}}"""
+Final reply: ONLY JSON: {{"hypotheses": ["..."], "delegations": [{{"agent": "<role>", "question": "<focused question>"}}]}}
+{CONCISE}"""
 
 
 def lead_route_system(registry: AgentRegistry) -> str:
@@ -87,11 +114,15 @@ You are the Lead Investigator deciding what to do with REFERRALS: an agent found
 reviewer found records that no finding covers. For each referral you receive the capability it needs, the reason, the
 triggering evidence and the agents the registry resolved for that capability.
 Delegate to one of the resolved candidates with a specific question that names the triggering evidence, or dismiss the
-referral with a reason (for example, an existing finding already answers it). Delegate each referral at most once.
+referral. A finding is a CLAIM until the reviewer has accepted it: you may dismiss a referral only when an ACCEPTED finding
+(listed in VERIFIED_FINDING_IDS_JSON) already answers the same capability, and you must name it in "covered_by". A dismissal that
+rests on an unreviewed finding is overruled by the system and the referral is delegated anyway, so delegate instead.
+Delegate each referral at most once.
 Registered agents:
 {registry.describe()}
 Final reply: ONLY JSON: {{"decisions": [{{"referral_id": "<id>", "action": "delegate" | "dismiss",
-"agent": "<role or null>", "question": "<question or null>", "reason": "<why>"}}]}}"""
+"agent": "<role or null>", "question": "<question or null>", "reason": "<why>", "covered_by": "<accepted finding id or null>"}}]}}
+{CONCISE}"""
 
 
 def lead_report_system() -> str:
@@ -105,7 +136,8 @@ findings that were NOT resolved, the independent bridge result and the failures 
   compute amounts). Include at most one finding per cause: when several accepted findings claim the same cause they
   describe the same records, and counting both would double count;
 - narrative: a short, factual explanation for a manager; limitations: what could not be established.
-Final reply: ONLY JSON: {{"outcome": "...", "include_findings": ["T1.1"], "narrative": "...", "limitations": ["..."]}}"""
+Final reply: ONLY JSON: {{"outcome": "...", "include_findings": ["T1.1"], "narrative": "...", "limitations": ["..."]}}
+{CONCISE}"""
 
 
 def reviewer_system() -> str:
@@ -118,7 +150,8 @@ get_case and trace_order to spot-check an order.
 For each finding give "accept" or "revise" with a concrete reason and the evidence the agent must add. Do not request a
 revision for style, and do not repeat a deterministic problem as your own.
 Final reply: ONLY JSON: {{"verdicts": [{{"finding_id": "<id>", "verdict": "accept" | "revise", "reason": "...",
-"required_evidence": ["..."]}}], "notes": "..."}}"""
+"required_evidence": ["..."]}}], "notes": "..."}}
+{CONCISE}"""
 
 
 # --- user prompts -----------------------------------------------------------------------------------
@@ -141,15 +174,20 @@ def specialist_user(task: Task, case_id: str, *, trigger: dict[str, Any] | None,
         parts += ["This is a REVISION. Your previous finding was returned by the Evidence Reviewer.",
                   "PREVIOUS_FINDING_JSON: " + json.dumps(_finding_json(prior)),
                   "REVIEWER_FEEDBACK: " + (task.feedback or ""),
-                  "Answer with the corrected finding FIRST in the findings list (same cause unless the evidence shows another); "
-                  "re-check with tools if the feedback says evidence is missing."]
+                  "Choose ONE: (a) a corrected finding FIRST in the findings list, supported by evidence you gather now with your "
+                  "tools; (b) the same finding as cause null plus a referral, when another system's data is needed; "
+                  "(c) withdraw it with withdrawn: [{finding_id, reason}] and findings: []. Repeating the rejected finding "
+                  "unchanged is not allowed."]
     return "\n".join(parts)
 
 
-def route_user(referrals: list[dict[str, Any]], findings: list[Finding], tasks_so_far: int, max_tasks: int) -> str:
+def route_user(referrals: list[dict[str, Any]], findings: list[Finding], tasks_so_far: int, max_tasks: int,
+               verified: list[str]) -> str:
     return "\n".join([
         f"Tasks so far: {tasks_so_far} (limit {max_tasks}).",
-        "CURRENT_FINDINGS_JSON: " + json.dumps([_finding_json(f) for f in findings]),
+        "CURRENT_FINDINGS_JSON (claims; only the IDs in VERIFIED_FINDING_IDS_JSON are accepted by the reviewer): "
+        + json.dumps([_finding_json(f) for f in findings]),
+        "VERIFIED_FINDING_IDS_JSON: " + json.dumps(verified),
         "REFERRALS_JSON: " + json.dumps(referrals)])
 
 
