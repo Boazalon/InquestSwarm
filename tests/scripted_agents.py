@@ -64,7 +64,7 @@ class ScriptedAgents:
                  dismiss_covered_by: str | None = None, sales_overclaims: str | None = None, sales_stubborn: bool = False,
                  finance_withdraws: bool = False, finance_repeats: bool = False, reviewer_invents: bool = False,
                  reviewer_invents_stubborn: bool = False, claim_suffix: str = "",
-                 report_always_explained: bool = False) -> None:
+                 report_always_explained: bool = False, reviewer_needs_rows: bool = False) -> None:
         # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
         # sales_overclaims: sales asserts this cause although its tools cannot show it (until told otherwise, unless stubborn)
         self.sales_capability = sales_capability or ("unregistered_capability" if no_referrals else None)
@@ -75,6 +75,8 @@ class ScriptedAgents:
         self.reviewer_invents, self.reviewer_invents_stubborn = reviewer_invents, reviewer_invents_stubborn
         # report_always_explained: the Lead says `explained` with no findings however often it is sent back (run 4)
         self.report_always_explained = report_always_explained
+        # reviewer_needs_rows: the reviewer sends a finding back unless the rows it cites are in its prompt (run 5: "lacks date evidence")
+        self.reviewer_needs_rows = reviewer_needs_rows
         self.claim_suffix = claim_suffix  # text appended to every claim (the secret-protection tests plant a canary here)
         self.latency_s, self.plan_override, self.bad_plan = latency_s, plan, bad_plan
         self.finance_delta, self.finance_always_wrong = finance_delta, finance_always_wrong
@@ -148,6 +150,14 @@ class ScriptedAgents:
         findings = block(user_text(body), "FINDINGS_JSON")
         ids = {f["finding_id"] for f in findings}
         verdicts = []
+        if self.reviewer_needs_rows:
+            shown = {e["evidence_id"]: e for e in block(user_text(body), "CITED_EVIDENCE_JSON") or []}
+            for f in findings:
+                seen = [shown.get(i) for i in f["evidence_ids"]]
+                if f["cause"] and not all(e and any(r["values"] for r in e["sample_rows"]) for e in seen):
+                    verdicts.append({"finding_id": f["finding_id"], "verdict": "revise", "reason": "lacks date evidence",
+                                     "required_evidence": ["ledger rows with the recognition dates"]})
+            return say_json({"verdicts": verdicts, "notes": "scripted critique that reads the cited rows"})
         if self.reviewer_invents:
             told_off = any("Your reply was invalid" in (m.get("content") or "") for m in body["messages"] if m["role"] == "user")
             for f in findings:

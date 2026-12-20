@@ -101,6 +101,26 @@ is kept below it) and makes the status `degraded`. Only `explained` is guarded; 
 by `verify_answer` and listed, not corrected. Offline evidence: `test_an_unexplained_discrepancy_is_never_reported_as_explained`,
 `test_a_lead_that_keeps_saying_explained_cannot_make_an_unexplained_gap_explained` (fails without the fix, as run 4 did).
 
+## What the reviewer reads (after the fifth live run)
+
+The reviewer judges whether a claim goes beyond its evidence, so it must be able to read that evidence. Until run 5 its prompt held
+the finding's text, `{evidence_id: tool}` and the bridge summary, no rows; it sent a correct `timing_cutoff` finding back twice
+because it "lacked date evidence" that sits in the rows' `values` (`docs/evidence/live-run-20261220-190321-80ad.md`).
+
+`CITED_EVIDENCE_JSON` (`runtime.cited_evidence`) now gives it, for the findings under review only, the evidence they cite, rendered as the
+specialists see it (`render_evidence`: summary, totals, sample rows with their `values`). Bounds: at most 8 rows per evidence
+(`sample_rows`), 6 evidence objects and 12,000 characters per critique; rows that can show the claimed cause come first, so a long bridge
+does not push them out; `omitted_rows` says what is not shown and `CITED_EVIDENCE_NOT_SHOWN_JSON` names evidence that did not fit.
+Nothing uncited is shown and an ID that does not exist is ignored.
+
+Independence is unchanged: the reviewer still has no investigative tools beyond `get_case` and `trace_order`, the deterministic checks
+(existence, kind of evidence, amount, agreement with the bridge) remain binding and run first, and its prompt tells it that a claim the
+shown rows do not support is still a `revise`. The change adds information, not a shortcut: nothing is accepted automatically.
+Offline evidence: `test_a_correct_timing_finding_is_accepted_because_the_reviewer_can_read_the_cited_dates` (fails without the change with
+the run-5 feedback), `test_the_reviewer_still_sends_back_what_the_cited_rows_do_not_support`,
+`test_the_reviewer_prompt_holds_only_cited_evidence_and_no_ground_truth`, and six unit tests of `cited_evidence`. The scripted reviewer
+there is a double that revises unless the rows are in its prompt; whether a real model accepts after reading them is **not verified**.
+
 ## Failure and budget behaviour
 
 | Event | Behaviour |

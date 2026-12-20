@@ -7,7 +7,9 @@ about how a real model behaves; that needs a live run, which has not been made.
 
 from __future__ import annotations
 
+import json
 import logging
+import re
 import sys
 from pathlib import Path
 
@@ -319,6 +321,41 @@ async def test_a_lead_that_keeps_saying_explained_cannot_make_an_unexplained_gap
     assert result.status == "degraded" and any("explained" in text for text in result.limitations)
     assert "corrected" in result.narrative.lower(), "the Lead's own text must not stand alone next to the corrected outcome"
     assert not judged(result, "S2").passed, "an honest abstention on an explainable case is still a failed task"
+
+
+async def test_a_correct_timing_finding_is_accepted_because_the_reviewer_can_read_the_cited_dates(toolbox, fake_provider):
+    """Run 5: the reviewer sent a correct timing_cutoff finding back twice because it saw evidence IDs and tool names, not rows."""
+    result, agents, provider, _ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(reviewer_needs_rows=True))
+    assert not kinds(result, "revision_requested"), [e.detail["feedback"] for e in kinds(result, "revision_requested")]
+    assert judged(result, "S1").passed and result.status == "completed" and result.verification == []
+    critiques = [b for b in provider.bodies if b["messages"][0]["content"].startswith("[agent=evidence_reviewer phase=critique")]
+    assert critiques, "the reviewer ran"
+    prompt = critiques[0]["messages"][1]["content"]
+    cited = json.loads(re.search(r"^CITED_EVIDENCE_JSON: (.*)$", prompt, re.M).group(1))
+    assert any(r["values"].get("recognition_date") and r["values"].get("order_date") for e in cited for r in e["sample_rows"])
+    assert len(prompt) < 12_000, "the rows are bounded"
+
+
+async def test_the_reviewer_still_sends_back_what_the_cited_rows_do_not_support(toolbox, fake_provider):
+    """Showing rows must not turn the reviewer into a rubber stamp: a wrong amount is still caught, by the deterministic checks and
+    by the reviewer's own objection."""
+    result, *_ = await investigate(toolbox, fake_provider, "S1", ScriptedAgents(finance_delta=700, reviewer_needs_rows=True))
+    assert kinds(result, "revision_requested")
+    assert any(f.version == 2 for f in result.findings if f.agent == "finance_analyst"), "the finding was revised"
+    assert judged(result, "S1").passed
+
+
+async def test_the_reviewer_prompt_holds_only_cited_evidence_and_no_ground_truth(toolbox, fake_provider):
+    result, _, provider, _ = await investigate(toolbox, fake_provider, "S4", ScriptedAgents(reviewer_needs_rows=True))
+    prompts_ = [b["messages"][1]["content"] for b in provider.bodies if "phase=critique" in b["messages"][0]["content"]]
+    assert prompts_
+    for prompt in prompts_:
+        findings = json.loads(re.search(r"^FINDINGS_JSON: (.*)$", prompt, re.M).group(1))
+        cited_ids = {i for f in findings for i in f["evidence_ids"]}
+        shown = json.loads(re.search(r"^CITED_EVIDENCE_JSON: (.*)$", prompt, re.M).group(1))
+        assert {e["evidence_id"] for e in shown} <= cited_ids
+        assert "expected" not in prompt.lower() and "scenario" not in prompt.lower()
+    assert result.answer is not None
 
 
 async def test_budget_exhaustion_stops_cleanly_with_a_clear_report(toolbox, fake_provider, caplog):

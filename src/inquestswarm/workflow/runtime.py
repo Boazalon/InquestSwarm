@@ -90,6 +90,44 @@ def render_evidence(ev: Evidence, sample_rows: int) -> dict[str, Any]:
     return out
 
 
+MAX_CITED_EVIDENCE = 6  # distinct evidence objects shown to the reviewer per critique
+MAX_CITED_CHARS = 12_000  # their total size as JSON (about 3,000 tokens)
+
+
+def cited_evidence(findings: list[Finding], registry: dict[str, Evidence], *, max_rows: int, max_evidence: int = MAX_CITED_EVIDENCE,
+                   max_chars: int = MAX_CITED_CHARS) -> tuple[list[dict[str, Any]], list[str]]:
+    """The evidence the findings under review cite, rendered for the reviewer: only what is cited, bounded, relevant rows first.
+
+    The reviewer judges whether a claim goes beyond its evidence, which it cannot do from an evidence ID and a tool name. It gets what the
+    specialist got (``render_evidence``: summary, totals, sample rows with their values, e.g. the order and recognition dates) and is told
+    how many rows it does not see (``omitted_rows``). Rows that can show the claimed cause come first, so a long bridge does not push
+    them out. Returns the rendered evidence and the IDs that did not fit the bounds (the prompt names them, so nothing is silently dropped).
+    """
+    relevant: dict[str, set[str]] = {}  # evidence ID -> observations that can show the causes claimed on the strength of it
+    for f in findings:
+        for evidence_id in f.evidence_ids:
+            if evidence_id in registry:
+                relevant.setdefault(evidence_id, set()).update(OBSERVATIONS_FOR_CAUSE.get(f.cause or "", ()))
+    shown: list[dict[str, Any]] = []
+    not_shown: list[str] = []
+    used = 0
+    for evidence_id, observations in relevant.items():
+        evidence = registry[evidence_id]
+        ordered = evidence.model_copy(update={"rows": sorted(evidence.rows, key=lambda r: r.observation not in observations)})
+        rows = max_rows
+        rendered = render_evidence(ordered, rows)
+        while rows > 1 and len(json.dumps(rendered)) > max_chars:  # one oversized evidence must not take the whole allowance
+            rows -= 1
+            rendered = render_evidence(ordered, rows)
+        size = len(json.dumps(rendered))
+        if len(shown) >= max_evidence or (shown and used + size > max_chars):
+            not_shown.append(evidence_id)
+            continue
+        shown.append(rendered)
+        used += size
+    return shown, not_shown
+
+
 def _describe(value: Any) -> str:
     if value is None:
         return "null"

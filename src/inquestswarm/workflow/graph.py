@@ -48,7 +48,7 @@ from inquestswarm.workflow.review import (
     invented_evidence_refs,
     observable_causes,
 )
-from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, RunRecord, render_evidence, specialist_validator
+from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, RunRecord, cited_evidence, render_evidence, specialist_validator
 from inquestswarm.workflow.state import (
     Failure,
     Finding,
@@ -553,6 +553,7 @@ class InvestigationWorkflow:
         notes = ""
         if to_review:
             bridge_summary = bridge.summary if bridge else "bridge unavailable"
+            cited, not_shown = cited_evidence(to_review, all_registry, max_rows=self.config.sample_rows)
 
             def validate(out: ReviewerCritique, known: set[str]) -> None:
                 unknown = [v.finding_id for v in out.verdicts if v.finding_id not in det]
@@ -570,7 +571,7 @@ class InvestigationWorkflow:
                 out = await self.runtime.run(
                     agent="evidence_reviewer", task_id=task_id, phase="critique", system=prompts.reviewer_system(),
                     user=prompts.critique_user(case_id, to_review, det, bridge_summary, final_round,
-                                                {i: e.tool for i, e in sorted(all_registry.items())}),
+                                                {i: e.tool for i, e in sorted(all_registry.items())}, cited, not_shown),
                     schema=ReviewerCritique, record=record, role=reviewer, tool_names=("get_case", "trace_order"),
                     validator=validate, known_ids=set(all_registry))
                 llm = {v.finding_id: v for v in out.verdicts}

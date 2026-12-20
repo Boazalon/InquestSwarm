@@ -147,6 +147,10 @@ You are the Evidence Reviewer. You did not produce these findings and you do not
 ALREADY been run: their problems are binding and are shown to you. Add your own critique of what the numbers cannot
 catch: does the claim go beyond its evidence, does it ignore a metric definition, is a record kind misread? You may use
 get_case and trace_order to spot-check an order.
+CITED_EVIDENCE_JSON holds the rows the findings cite (bounded: omitted_rows says how many more exist). Judge each claim against
+those rows: the order and recognition dates, record IDs and amounts are in each row's values. Do not ask for evidence that is
+shown there. Ask for more only for what is really missing (another kind of record, the omitted rows, another system) and say so
+in words; a claim the shown rows do not support is still a "revise".
 For each finding give "accept" or "revise" with a concrete reason and the evidence the agent must add. Do not request a
 revision for style, and do not repeat a deterministic problem as your own.
 A finding whose cause is null is an observation, not a claim: it is never sent back for revision. Say in "reason" what it
@@ -197,12 +201,20 @@ def route_user(referrals: list[dict[str, Any]], findings: list[Finding], tasks_s
 
 
 def critique_user(case_id: str, findings: list[Finding], deterministic: dict[str, list[str]], bridge_summary: str,
-                  final_round: bool, known_evidence: dict[str, str]) -> str:
-    return "\n".join([
+                  final_round: bool, known_evidence: dict[str, str], cited: list[dict[str, Any]] | None = None,
+                  not_shown: list[str] | None = None) -> str:
+    lines = [
         f"CASE_ID: {case_id}",
         "BRIDGE_SUMMARY: " + bridge_summary,
         "KNOWN_EVIDENCE_JSON (the only evidence IDs that exist, with the tool that produced each): " + json.dumps(known_evidence),
         "FINDINGS_JSON: " + json.dumps([_finding_json(f) for f in findings]),
+        "The rows each finding cites follow (bounded: omitted_rows counts the rows you do not see; the dates, record IDs and amounts "
+        "of a row are in its values):",
+        "CITED_EVIDENCE_JSON: " + json.dumps(cited or [])]
+    if not_shown:
+        lines.append("CITED_EVIDENCE_NOT_SHOWN_JSON (too much to show; spot-check with a tool if it matters): " + json.dumps(not_shown))
+    return "\n".join([
+        *lines,
         "DETERMINISTIC_PROBLEMS_JSON: " + json.dumps(deterministic),
         "This is the LAST review round: a finding you send back cannot be revised again." if final_round else
         "A finding you send back is returned to its analyst for revision."])

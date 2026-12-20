@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+
 import pytest
 
 from inquestswarm.evaluation.scorer import SUPPORTING_OBSERVATIONS
@@ -10,6 +12,7 @@ from inquestswarm.workflow.answer import assemble_answer, settle_outcome, verify
 from inquestswarm.mcp_tools.access import ROLE_TOOLS, TOOL_OBSERVATIONS
 from inquestswarm.workflow import prompts
 from inquestswarm.workflow.config import WorkflowConfig
+from inquestswarm.workflow.runtime import cited_evidence
 from inquestswarm.workflow.registry import AgentRegistry
 from inquestswarm.workflow.review import (
     CAUSE_FOR_OBSERVATION,
@@ -182,6 +185,79 @@ def test_a_consistent_answer_is_left_alone():
     abstained, _ = assemble_answer("insufficient_evidence", [], make_evidence(
         tool="get_case", source="case", tables=[], args={}, summary="", rows=[], gap_cents=90_000), None)
     assert settle_outcome(abstained)[1] is None
+
+
+# --- what the reviewer gets to read (run 5) -------------------------------------------------------------
+
+def shift_row(i, **values):
+    return EvidenceRow(observation="recognition_shift", record_id=f"ORD-{i}", order_id=f"ORD-{i}", amount_cents=100 * i,
+                       values=values or {"order_date": "2025-01-30", "recognition_date": "2025-02-02"})
+
+
+def evidence_of(tool, rows, **kw):
+    return make_evidence(tool=tool, source="x", tables=[], args={"case_id": "INV-1", **kw}, summary=f"{tool} summary", rows=rows)
+
+
+def test_the_reviewer_is_shown_the_rows_a_finding_cites_with_their_dates():
+    ev = evidence_of("ledger_recognition_shifts", [shift_row(1), shift_row(2)])
+    shown, not_shown = cited_evidence([finding(evidence_ids=[ev.evidence_id])], {ev.evidence_id: ev}, max_rows=8)
+    assert not_shown == [] and [e["evidence_id"] for e in shown] == [ev.evidence_id]
+    assert shown[0]["tool"] == "ledger_recognition_shifts" and shown[0]["summary"] == "ledger_recognition_shifts summary"
+    assert [r["values"] for r in shown[0]["sample_rows"]] == [{"order_date": "2025-01-30", "recognition_date": "2025-02-02"}] * 2
+    assert "omitted_rows" not in shown[0]
+
+
+def test_only_cited_evidence_is_shown_and_an_invented_id_is_ignored():
+    cited, other = evidence_of("ledger_recognition_shifts", [shift_row(1)]), evidence_of("trace_order", [shift_row(9)], order_id="X")
+    registry = {cited.evidence_id: cited, other.evidence_id: other}
+    shown, _ = cited_evidence([finding(evidence_ids=[cited.evidence_id, "EV-doesnotexist"])], registry, max_rows=8)
+    assert [e["evidence_id"] for e in shown] == [cited.evidence_id]
+
+
+def test_evidence_cited_by_several_findings_is_shown_once():
+    ev = evidence_of("ledger_recognition_shifts", [shift_row(1)])
+    twins = [finding(finding_id="T1.1", evidence_ids=[ev.evidence_id]), finding(finding_id="T2.1", evidence_ids=[ev.evidence_id])]
+    assert len(cited_evidence(twins, {ev.evidence_id: ev}, max_rows=8)[0]) == 1
+
+
+def test_rows_are_bounded_and_the_rows_that_can_show_the_cause_come_first():
+    rows = [EvidenceRow(observation="unlinked_entry", record_id=f"JE-{i}", amount_cents=1) for i in range(8)] + [shift_row(i) for i in range(1, 4)]
+    ev = evidence_of("compute_bridge", rows)
+    shown, _ = cited_evidence([finding(cause="timing_cutoff", evidence_ids=[ev.evidence_id])], {ev.evidence_id: ev}, max_rows=5)
+    assert [r["observation"] for r in shown[0]["sample_rows"]] == ["recognition_shift"] * 3 + ["unlinked_entry"] * 2
+    assert shown[0]["row_count"] == 11 and shown[0]["omitted_rows"] == 6, "the reviewer is told how much it does not see"
+
+
+def test_a_finding_without_a_cause_gets_its_rows_in_the_order_they_came():
+    rows = [EvidenceRow(observation="sales_counted", record_id=f"ORD-{i}") for i in range(4)]
+    ev = evidence_of("sales_record_review", rows)
+    shown, _ = cited_evidence([finding(cause=None, amount_cents=None, evidence_ids=[ev.evidence_id])], {ev.evidence_id: ev}, max_rows=2)
+    assert [r["record_id"] for r in shown[0]["sample_rows"]] == ["ORD-0", "ORD-1"]
+
+
+def test_the_amount_of_evidence_shown_is_bounded_and_the_rest_is_named():
+    evidence = [evidence_of("ledger_recognition_shifts", [shift_row(i)], n=i) for i in range(1, 9)]
+    registry = {e.evidence_id: e for e in evidence}
+    shown, not_shown = cited_evidence([finding(evidence_ids=[e.evidence_id for e in evidence])], registry, max_rows=8, max_evidence=3)
+    assert len(shown) == 3 and set(not_shown) == {e.evidence_id for e in evidence[3:]}
+    tight, tight_not_shown = cited_evidence([finding(evidence_ids=[e.evidence_id for e in evidence])], registry, max_rows=8, max_chars=700)
+    assert 1 <= len(tight) < 8 and len(tight) + len(tight_not_shown) == 8
+    assert sum(len(json.dumps(e)) for e in tight) <= 700 or len(tight) == 1
+
+
+def test_the_critique_prompt_carries_the_cited_rows_the_bridge_and_what_could_not_be_shown():
+    ev = evidence_of("ledger_recognition_shifts", [shift_row(1)])
+    shown, _ = cited_evidence([finding(evidence_ids=[ev.evidence_id])], {ev.evidence_id: ev}, max_rows=8)
+    text = prompts.critique_user("INV-1", [finding(evidence_ids=[ev.evidence_id])], {"T1.1": []}, "bridge", False,
+                                 {ev.evidence_id: ev.tool}, cited=shown, not_shown=["EV-x"])
+    assert "CITED_EVIDENCE_JSON: " in text and "2025-02-02" in text and "EV-x" in text
+    assert "recognition_date" in text.split("CITED_EVIDENCE_JSON: ")[1].splitlines()[0]
+
+
+def test_the_reviewer_prompt_tells_it_to_judge_the_shown_rows_and_to_ask_only_for_what_is_missing():
+    system = prompts.reviewer_system()
+    assert "CITED_EVIDENCE_JSON" in system and "dates" in system.lower() and "do not ask" in system.lower()
+    assert "accept" in system and "revise" in system, "the reviewer still decides"
 
 
 # --- reliability rules learned from the second live run -----------------------------------------------
