@@ -5,10 +5,12 @@ real `ModelGateway` and `CallBudget` over a fake HTTP provider). **No real model
 model behaves in this workflow is unverified.
 
 ```
-uv run python -m inquestswarm.evaluation --case INV-1001      # needs OPENROUTER_API_KEY in the environment
-uv run python -m inquestswarm.evaluation                      # interactive menu
+uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # needs OPENROUTER_API_KEY (in .env, git-ignored)
+uv run --env-file .env inquestswarm                               # interactive menu
 options: --budget N  --model M  --fault <mcp_tool>  --controlled-flaw  --log-dir D  -v
 ```
+`inquestswarm` is the console script of `[project.scripts]` (`inquestswarm.evaluation.cli:main`); `python -m inquestswarm.evaluation` is equivalent.
+Use `uv sync --group comparison` (not a bare `uv sync`, which removes the optional CrewAI group) to re-sync the environment.
 
 ## Graph
 
@@ -95,6 +97,26 @@ Verification problems that remain are listed in the report and the status is `de
 | `BudgetExhausted` | any node stops, flags the run; status `budget_exhausted`, no conclusion, no further request |
 | lead cannot plan | `plan_fallback`: analysts of the two reported sources |
 
+## Structured-output reliability (after the first live run)
+
+The first live run (`docs/evidence/live-run-20261220-171439-f2a7.md`) had 4 of 19 final replies that were not valid JSON, three of them
+ending inside a string, which is what a cut-off reply looks like. The cause was **not** established, because `finish_reason` was not logged.
+Changes, kept to the minimum that the evidence supports:
+
+1. **Measurement.** Every successful model call logs `finish_reason`, prompt, completion and reasoning tokens; an invalid reply logs
+   `output_invalid` with the same fields plus the reply length and its last 160 characters. The next live run settles the cause.
+2. **A reply with `finish_reason=length` is retried differently.** The output limit is doubled for the retry (700 to 1,400, never above
+   2,048), the broken text is not fed back, and the model is asked for a shorter complete JSON. Other invalid replies are repaired as before at the
+   same limit. The bound on repairs (1) and the budget accounting are unchanged, and a run without truncation costs nothing extra.
+3. **Not changed:** the model, the prompts, the number of repairs and the base limit. Raising the base limit or asking the provider
+   for JSON mode or lower reasoning effort are possible later steps, each needs live evidence that it helps.
+
+## Usage and elapsed time
+
+`ModelGateway.usage` (`llm/usage.py`) aggregates the successful calls: prompt, completion and reasoning tokens, total, replies cut off by the limit and
+summed model time, in total and per agent. The report prints them with the wall time of the run (`Elapsed`). The summed model time exceeds wall time when
+calls overlap, which is the quantitative side of the concurrency evidence. Failed attempts return no usage and count only against the budget.
+
 ## Ground truth
 
 The workflow, the agents and the MCP tools never read `eval/expected.json`. The CLI lives in `evaluation/` and calls `judge()` after the workflow has
@@ -131,9 +153,8 @@ because `route`, `review` and `report` check the same flag.
 
 ## Interpretations to approve
 
-1. "Named interactive CLI": `python -m inquestswarm.evaluation` (interactive menu without `--case`). It lives in `evaluation/`
-   because it is the only component allowed to read the expected answers. A console-script name (for example `inquestswarm`)
-   needs a `[project.scripts]` entry and a re-sync, which was not done.
+1. "Named interactive CLI": the console script `inquestswarm` (interactive menu without `--case`). It lives in `evaluation/`
+   because it is the only component allowed to read the expected answers.
 2. A finding may have `cause = null` (an observation or a referral without a cause claim); the reviewer accepts it after the existence check.
 3. Reviewer reservation in the last round is recorded but does not block a deterministically clean finding.
 4. The Lead selects outcome and findings; amounts are never model arithmetic.

@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2.14.4",
 ]
 
+[project.scripts]
+inquestswarm = "inquestswarm.evaluation.cli:main"
+
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",

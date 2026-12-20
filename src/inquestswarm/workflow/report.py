@@ -38,7 +38,8 @@ def format_event(e: TraceEvent) -> str | None:
         "tool_result": f"{d.get('tool')} -> {d.get('rows')} row(s), {cents(d.get('amount_cents'))}, {d.get('evidence_id')}",
         "tool_failed": f"TOOL FAILED {d.get('tool')}: {d.get('reason')}",
         "tool_denied": f"TOOL DENIED {d.get('tool')}: {d.get('reason')}",
-        "output_invalid": f"reply invalid (repair {d.get('repair')}): {d.get('problem')}",
+        "output_invalid": (f"reply invalid (repair {d.get('repair')}, finish_reason={d.get('finish_reason')}, "
+                           f"{d.get('completion_tokens')} completion tokens of limit {d.get('max_tokens')}): {d.get('problem')}"),
         "finding": (f"finding {d.get('finding')} v{d.get('version')}: {d.get('cause') or 'no cause'} "
                     f"{cents(d.get('amount_cents'))}" + (f", refers to '{d.get('referral')}'" if d.get("referral") else "")),
         "referral_raised": f"referral {d.get('referral')}: needs '{d.get('capability')}' ({d.get('reason')})",
@@ -58,7 +59,8 @@ def format_event(e: TraceEvent) -> str | None:
         "report_fallback": f"REPORT FALLBACK: {d.get('reason')}",
         "report_ready": f"report ready: {d.get('outcome')}, unexplained {cents(d.get('unexplained_cents'))}",
         "budget_exhausted": f"BUDGET EXHAUSTED ({d.get('used')}/{d.get('limit')} calls): stopping",
-        "run_end": f"run finished: {d.get('status')}, {d.get('model_calls')} model call(s)",
+        "run_end": f"run finished: {d.get('status')}, {d.get('model_calls')} model call(s), "
+                   f"{d.get('total_tokens')} tokens, {d.get('elapsed_s')}s",
     }.get(e.kind)
     return None if text is None else head + " " + text
 
@@ -106,7 +108,16 @@ def render_report(r: InvestigationResult) -> str:
 
     if r.failures:
         out += ["", "Failures"] + [f"  {f.kind}: {f.agent} {f.task_id} {f.detail}" for f in r.failures]
-    out += ["", f"Model calls: {r.budget_used}/{r.budget_limit} (denied: {r.budget_denied})"]
+    u = r.usage
+    out += ["", f"Model calls: {r.budget_used}/{r.budget_limit} (denied: {r.budget_denied}); replies cut off by the output limit: "
+                f"{u.truncated_replies}",
+            f"Tokens: prompt {u.prompt_tokens}, completion {u.completion_tokens} (reasoning {u.reasoning_tokens}), "
+            f"total {u.total_tokens}",
+            f"Elapsed: {r.elapsed_s:.1f}s wall; model time {u.model_seconds:.1f}s summed over calls (calls overlap)",
+            "Tokens by agent:"]
+    for agent, a in r.usage_by_agent.items():
+        out.append(f"  {agent:<18} {a.calls:>2} calls  {a.total_tokens:>6} tokens  {a.model_seconds:6.1f}s"
+                   + (f"  {a.truncated_replies} cut off" if a.truncated_replies else ""))
     if r.controlled_flaw:
         out.append("NOTE: this run contains a CONTROLLED FLAW (a deliberately wrong intermediate result, see above).")
     return "\n".join(out)

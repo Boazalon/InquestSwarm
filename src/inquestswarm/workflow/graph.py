@@ -28,7 +28,7 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 
-from inquestswarm.llm import BudgetExhausted, ModelCallFailed, ModelGateway
+from inquestswarm.llm import BudgetExhausted, ModelCallFailed, ModelGateway, UsageTotals
 from inquestswarm.mcp_tools.access import ROLE_TOOLS
 from inquestswarm.mcp_tools.client import McpToolbox, ToolCallFailed
 from inquestswarm.mcp_tools.evidence import Evidence
@@ -116,6 +116,9 @@ class InvestigationResult:
     budget_denied: int
     revision_rounds: int
     controlled_flaw: bool
+    usage: UsageTotals = field(default_factory=UsageTotals)  # successful model calls only
+    usage_by_agent: dict[str, UsageTotals] = field(default_factory=dict)
+    elapsed_s: float = 0.0  # wall time of the run
     notes: list[str] = field(default_factory=list)
 
     @property
@@ -168,8 +171,10 @@ class InvestigationWorkflow:
             timings=final["timings"], failures=final["failures"], trace=self.emit.events,
             evidence=evidence_registry(final["evidence"]), budget_used=budget.used, budget_limit=budget.limit,
             budget_denied=budget.denied, revision_rounds=final["revision_round"],
-            controlled_flaw=any(f.controlled_flaw for f in findings), notes=final.get("notes", []))
-        self.emit.emit("run_end", status=result.status, model_calls=budget.used, outcome=(result.answer or {}).get("outcome"))
+            controlled_flaw=any(f.controlled_flaw for f in findings), usage=self.gateway.usage.total,
+            usage_by_agent=self.gateway.usage.by_agent(), elapsed_s=self.emit.now(), notes=final.get("notes", []))
+        self.emit.emit("run_end", status=result.status, model_calls=budget.used, outcome=(result.answer or {}).get("outcome"),
+                       total_tokens=result.usage.total_tokens, elapsed_s=round(result.elapsed_s, 1))
         return result
 
     def _payload(self, state: InvestigationState, task: Task) -> dict[str, Any]:

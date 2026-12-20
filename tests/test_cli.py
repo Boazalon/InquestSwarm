@@ -61,6 +61,9 @@ def test_a_case_run_shows_progress_report_and_a_passing_judgment(db, tmp_path, f
         assert expected in text, expected
     for check in ("outcome", "causes", "amounts", "evidence_refs", "no_unsupported_claims"):
         assert re.search(rf"\[x\] {check}\b", text), check
+    assert re.search(r"Tokens: prompt \d+, completion \d+ \(reasoning \d+\), total \d+", text)
+    assert re.search(r"Elapsed: \d+\.\d+s wall; model time \d+\.\d+s summed over calls", text)
+    assert "Tokens by agent" in text and "lead_investigator" in text.split("Tokens by agent")[1]
     assert text.count(run_id) >= 2  # printed at the start and in the report
     assert text.index("TASK SUCCESS") > text.index("INVESTIGATION REPORT") > text.index("chose tool")
 
@@ -114,3 +117,13 @@ def test_bad_arguments_are_rejected_clearly(db, tmp_path, fake_gateway):
     out = io.StringIO()
     assert main(["--case", "INV-1001", "--db", str(tmp_path / "missing.db")], gateway_factory=fake_gateway(), out=out, env={}) == 2
     assert "synthetic.generate" in out.getvalue()
+
+
+def test_the_named_console_entry_point_resolves_to_the_cli_main():
+    import importlib
+    import tomllib
+
+    pyproject = tomllib.loads((Path(__file__).resolve().parent.parent / "pyproject.toml").read_text())
+    target = pyproject["project"]["scripts"]["inquestswarm"]
+    module, _, attribute = target.partition(":")
+    assert getattr(importlib.import_module(module), attribute) is main

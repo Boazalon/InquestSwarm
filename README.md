@@ -4,10 +4,10 @@ Governed Multi-Agent AI Investigation &amp; Evidence Verification
 ## Run
 
 ```
-uv sync
+uv sync --group comparison   # a bare `uv sync` removes the optional CrewAI group
 uv run python -m inquestswarm.synthetic.generate --db data/inquest.db --expected eval/expected.json
 uv run pytest                                              # offline: no network, no API key
-uv run python -m inquestswarm.evaluation --case INV-1001   # real run: needs OPENROUTER_API_KEY, spends model calls
+uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # real run: needs OPENROUTER_API_KEY, spends model calls
 ```
 
 Design: `docs/architecture.md`, workflow: `docs/workflow.md`, MCP layer: `docs/mcp.md`, requirements: `docs/requirements.md`.

@@ -301,3 +301,17 @@ async def test_exhaustion_at_any_point_of_the_run_ends_cleanly(toolbox, fake_pro
         assert "budget" in result.narrative.lower()
     else:
         assert result.answer is not None and budget.denied == 0
+
+
+async def test_the_result_aggregates_token_usage_and_elapsed_time(toolbox, fake_provider):
+    result, agents, _, budget = await investigate(toolbox, fake_provider, "S4", ScriptedAgents(latency_s=0.05))
+    usage = result.usage
+    assert usage.calls == budget.used == len(agents.calls)
+    assert usage.total_tokens == 20 * usage.calls and usage.prompt_tokens + usage.completion_tokens == usage.total_tokens
+    assert usage.truncated_replies == 0 and usage.model_seconds > 0
+    assert set(result.usage_by_agent) == {"lead_investigator", "finance_analyst", "bi_analyst", "evidence_reviewer"} \
+        | ({"sales_analyst"} if any(t.agent == "sales_analyst" for t in result.tasks) else set())
+    assert sum(u.total_tokens for u in result.usage_by_agent.values()) == usage.total_tokens
+    last_end = max(t.end_s for t in result.timings)
+    assert result.elapsed_s >= last_end > 0
+    assert usage.model_seconds > result.concurrency[0].wall_s  # overlapping calls add up to more than wall time
