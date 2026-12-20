@@ -29,6 +29,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from inquestswarm.policy import MATERIALITY_CENTS
 from inquestswarm.synthetic.scenarios import (
     BI_DEFINITION_V2_FROM,
     OUTCOME_INSUFFICIENT,
@@ -41,7 +42,6 @@ from inquestswarm.synthetic.scenarios import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_SEED = 2025
-MATERIALITY_CENTS = 5_000  # gaps up to $50.00 are "no material discrepancy"
 TOLERANCE_CENTS = 0  # amounts come from exact integer arithmetic
 MONTHS = [date(2025, m, 1) for m in range(1, 12)]
 
