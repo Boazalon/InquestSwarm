@@ -72,17 +72,24 @@ Correct abstention passes: the expected residual is part of the ground truth, so
 gap be fully explained. Malformed answers (bad JSON, wrong types, `bool` or `float` as cents, unknown cause, extra
 fields) return a failed `ScoreResult` instead of raising.
 
-### Contract for the later Evidence model
+### What counts as supporting evidence
 
-The scorer takes `evidence_id -> order IDs the evidence rows relate to`. The Evidence record planned in
-`architecture.md` §8 must therefore also carry `order_ids`, filled by the tools from the rows they return.
-Ledger, refund and BI rows all carry an `order_id`, so every cause except the S6 journal entry maps to orders.
+The scorer reads the evidence registry of a run (`evidence_id -> Evidence`, from `docs/mcp.md`) through its rows,
+`gap_cents` and `residual_cents`. For a claimed cause it requires, among the cited evidence:
+
+1. rows whose `observation` can show that cause (`SUPPORTING_OBSERVATIONS`: `recognition_shift` for `timing_cutoff`,
+   `refund_not_netted` for `refund_netting`, `not_in_ledger` for `scope_filter`, `duplicate_rows` for `duplicate_load`);
+2. rows covering every order that makes up the expected amount;
+3. signed row amounts, counted once per `(observation, record)`, adding up to the claimed amount.
+
+Citing a `trace_order` result, or evidence of another kind, fails even if every cited order exists. The same row
+cited through two evidences (for example a detector and the bridge) is counted once.
 
 ## What was and was not verified
 
 | Claim | Level | Result |
 |---|---|---|
 | Dataset reproducible, gaps match independent SQL, no leakage | unit + integration, offline | 22 tests pass |
-| Scorer catches wrong outcome, cause, amount, sign, double counting, invented causes, bad evidence, malformed output | unit, offline | 43 tests pass |
-| Tests detect real faults | manual mutation check (5 injected faults, 5 caught) | not kept as a test |
+| Scorer catches wrong outcome, cause, amount, sign, double counting, invented causes, bad evidence, malformed output | unit, offline | 52 tests pass (incl. evidence support) |
+| Tests detect real faults | manual mutation checks (11 injected faults across dataset, scorer, MCP layer: all caught) | not kept as a test |
 | Agents solve the scenarios | not run | pending: no agents exist yet |

@@ -10,30 +10,29 @@ Source: the official Assignment 3 PDF (Exercise 2). The PDF is not stored in thi
 | Video checklist | 8 |
 | Submission | 11 |
 
-The pages above are as given by the student. The mapping of each requirement R1–R13 to its milestone (M1–M6)
-is **not yet recorded** and must be filled in from the PDF. Do not guess it. R14 is on p. 8 and R15 on p. 11.
+The pages and the requirement-to-milestone mapping below are as given by the student (2026-12-20).
 
 Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstrated`.
 
 ## Mandatory
 
-| # | Requirement | Acceptance condition | Status | Evidence |
-|---|---|---|---|---|
-| R1 | At least five meaningful agents | 5 agents, each with distinct instructions, decisions and a distinct tool domain | open | — |
-| R2 | Agent-specific decisions and instructions | Per-agent prompt and allowed-tool list. Agent outputs differ by role | open | — |
-| R3 | Discovery-based delegation | A handoff target is resolved from the registry **in response to a finding's referral**, visible in the trace | open | — |
-| R4 | Two independent concurrent tasks with timing evidence | ≥2 tasks with overlapping start/end intervals. Wall time < sum of durations | open | — |
-| R5 | Feedback causes another agent to revise | Reviewer `revise` → same specialist produces v2. A controlled flaw is labelled if used | open | — |
-| R6 | Real MCP server and client, discovery and tool selection | `list_tools` result and model-selected tool call recorded in the logs | open | — |
-| R7 | Objective task success checks | Deterministic scorer: outcome, causes, explained amount and unexplained residual, valid evidence references, no unsupported claims. Correct abstention accepted. Six scenarios S1–S6 with ground truth kept outside agent reach | tested (offline; scorer and dataset only, no agent run yet) | `docs/dataset.md`, `eval/expected.json`, `tests/test_dataset.py`, `tests/test_scorer.py` |
-| R8 | Langfuse tracing | Trace per run with the same `run_id` as the CLI and logs | open | — |
-| R9 | Shared model-call allowance including retries | Every attempt reserves budget. Concurrency-safe. Verified in both frameworks | tested (offline, mocked) | `docs/evidence/framework-budget-feasibility.md` |
-| R10 | Controlled low-budget test | Run stops with `BudgetExhausted` and a clear report | open | — |
-| R11 | Controlled tool-failure test | `INQUEST_FAULT` makes a tool fail. The run degrades gracefully and the failure is logged. This failure is the trigger for the Datadog monitor (R12) | open | — |
-| R12 | Datadog logs, metrics, dashboard and triggered monitor | Logs and metrics received, a dashboard exists, and the **tool-failure monitor is triggered by the controlled tool failure (R11)**, not merely by budget exhaustion (R10). The monitor must be shown in the triggered state because of that failure metric. No `run_id` metric tags | open | — |
-| R13 | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | open (feasibility only) | Budget routing and finding-driven handoff spike: `docs/evidence/framework-budget-feasibility.md` |
-| R14 | Video per checklist (PDF p. 8) | Recording covers every checklist item | open | — |
-| R15 | Submission package (PDF p. 11) | ZIP per p. 11 contains no secrets | open | — |
+| # | Milestone (PDF page) | Requirement | Acceptance condition | Status | Evidence |
+|---|---|---|---|---|---|
+| R1 | M1 (p. 5) | At least five meaningful agents | 5 agents, each with distinct instructions, decisions and a distinct tool domain | open | — |
+| R2 | M1 (p. 5) | Agent-specific decisions and instructions | Per-agent prompt and allowed-tool list. Agent outputs differ by role | open | — |
+| R3 | M2 (p. 6) | Discovery-based delegation | A handoff target is resolved from the registry **in response to a finding's referral**, visible in the trace | open | — |
+| R4 | M2 (p. 6) | Two independent concurrent tasks with timing evidence | ≥2 tasks with overlapping start/end intervals. Wall time < sum of durations | open | — |
+| R5 | M2 (p. 6) | Feedback causes another agent to revise | Reviewer `revise` → same specialist produces v2. A controlled flaw is labelled if used | open | — |
+| R6 | M3 (p. 6) | Real MCP server and client, discovery and tool selection | `list_tools` result and model-selected tool call recorded in the logs | tested (integration, offline: real stdio server and client, no model yet; model-selected call pending) | `docs/mcp.md`, `tests/test_mcp_integration.py` |
+| R7 | M1 (p. 5) | Objective task success checks | Deterministic scorer: outcome, causes, explained amount and unexplained residual, valid evidence references, no unsupported claims. Correct abstention accepted. Six scenarios S1–S6 with ground truth kept outside agent reach | tested (offline; scorer and dataset only, no agent run yet) | `docs/dataset.md`, `eval/expected.json`, `tests/test_dataset.py`, `tests/test_scorer.py`, `tests/test_mcp_integration.py` (scorer accepts answers built from real tool evidence) |
+| R8 | M4 (p. 6) | Langfuse tracing | Trace per run with the same `run_id` as the CLI and logs | open | — |
+| R9 | M4 (p. 6) | Shared model-call allowance including retries | Every attempt reserves budget. Concurrency-safe. Verified in both frameworks | tested (offline, mocked) | `docs/evidence/framework-budget-feasibility.md` |
+| R10 | M4 (p. 6) | Controlled low-budget test | Run stops with `BudgetExhausted` and a clear report | open | — |
+| R11 | M4 (p. 6) | Controlled tool-failure test | `INQUEST_FAULT` makes a tool fail. The run degrades gracefully and the failure is logged. This failure is the trigger for the Datadog monitor (R12) | in progress (fault mechanism tested at the MCP layer; graceful degradation of a full run pending) | `docs/mcp.md`, `test_injected_fault_fails_only_the_targeted_tool_and_is_logged` |
+| R12 | M5 (p. 7) | Datadog logs, metrics, dashboard and triggered monitor | Logs and metrics received, a dashboard exists, and the **tool-failure monitor is triggered by the controlled tool failure (R11)**, not merely by budget exhaustion (R10). The monitor must be shown in the triggered state because of that failure metric. No `run_id` metric tags | open | — |
+| R13 | M6 (p. 7) | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | open (feasibility only) | Budget routing and finding-driven handoff spike: `docs/evidence/framework-budget-feasibility.md` |
+| R14 | Video (p. 8) | Video per checklist | Recording covers every checklist item | open | — |
+| R15 | Submission (p. 11) | Submission package | ZIP per p. 11 contains no secrets | open | — |
 
 ## Pre-conditions and risks to verify early
 
@@ -48,15 +47,23 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 - "Discovery-based delegation" means a runtime registry lookup triggered by an actual investigation finding.
 - "Shared allowance including retries" means every HTTP attempt to the model provider counts, including framework-internal calls.
 
-## Proposed interpretations (pending student approval)
+## Interpretations
 
-Introduced with the dataset and scorer. They are implemented, so changing one means changing code and tests.
+Approved by the student on 2026-12-20:
 
 1. **Outcome versus cause.** `architecture.md` §7 lists `no_discrepancy` and `insufficient_evidence` in the cause enum.
    The scorer splits this into an `Outcome` (`explained`, `no_discrepancy`, `insufficient_evidence`) and a `Cause`
-   (the five real causes). Same values, but an abstention is a verdict with an empty cause list, not a cause.
-2. **"Valid supporting evidence".** A claim is supported when the cited evidence IDs exist in the run's registry and
-   together cover every order that makes up the claimed amount. This requires `Evidence.order_ids` (see `docs/dataset.md`).
-3. **"Explained amount".** Amounts are exact integer cents with tolerance 0; the gap is `A − B` and causes are signed.
-4. **Materiality.** A gap of at most 5,000 cents (USD 50.00) is "no material discrepancy".
-5. **S1–S3 as the comparison cases.** They are explained, ledger-visible scenarios, and S3 needs a hand-off to the BI side.
+   (the five real causes). An abstention is a verdict with an empty cause list, not a cause.
+2. **Exact arithmetic.** Amounts are integer cents with tolerance 0; the gap is `A − B` and causes are signed.
+3. **Materiality.** A gap of at most 5,000 cents (USD 50.00) is "no material discrepancy". This is a **synthetic
+   business policy** of the fictional company, defined once in `src/inquestswarm/policy.py`. It is not a statistical
+   or accounting standard.
+4. **S1–S3 as the comparison cases.** They are explained, ledger-visible scenarios; S3 needs the BI definition.
+
+Introduced with the MCP server (the student asked that evidence support the actual claim):
+
+5. **"Valid supporting evidence".** A claim is supported only when the cited evidence has rows of an observation
+   that can show that cause (for example `recognition_shift` for `timing_cutoff`), covers every order behind the
+   claimed amount, and its signed row amounts add up to the claimed amount. Evidence that merely shows an order
+   exists supports nothing. The claimed gap must be established by a cited `get_case` or `compute_bridge`, and a
+   claimed residual by a cited bridge. This replaces the earlier proposal that evidence carry only `order_ids`.

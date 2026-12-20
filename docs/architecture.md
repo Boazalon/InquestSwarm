@@ -82,7 +82,9 @@ Blackboard pattern: agents share structured findings, not free-form conversation
 ```
 InvestigationState: run_id, case, plan, evidence{id→Evidence}, findings[Finding], reviews[Review],
                     revision_round, status, controlled_flaw
-Evidence: id (hash of tool+args+result), agent, tool, args, summary, amount, row_count, ts
+Evidence: id (hash of tool+args+rows), tool, source, args, summary, amount, row_count, rows[], gap, residual
+          (rows: observation, record_id, order_id?, related_record_ids, signed amount, values). The agent and ts
+          are added by the workflow when it stores the evidence.
 Finding:  id, agent, cause, claim, amount, evidence_ids, confidence, version, referral?
 ```
 
@@ -104,9 +106,10 @@ Parallel branches write only through LangGraph reducers. Prompts receive summari
 
 ## 10. MCP
 
-Read-only custom MCP server over stdio. About 8 typed tools (no free-form SQL). The official `mcp`
+Read-only custom MCP server over stdio. 8 typed tools (no free-form SQL). The official `mcp`
 client is used directly with a thin adapter to OpenAI tool schemas, so `list_tools` discovery and
-tool selection are visible in the logs. Fault injection via `INQUEST_FAULT`.
+tool selection are visible in the logs. Fault injection via `INQUEST_FAULT=<tool>[:error]`.
+Details, tool list and allowlists: `docs/mcp.md`.
 
 ## 11. Observability (corrections 2 and 3)
 
