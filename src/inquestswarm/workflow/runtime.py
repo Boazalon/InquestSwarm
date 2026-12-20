@@ -118,6 +118,7 @@ class AgentRuntime:
         tools = [t for t in (role.openai_tools() if role else []) if t["function"]["name"] in tool_names]
         messages: list[dict[str, Any]] = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         repairs, step, forced = 0, 0, False
+        max_tokens = self.config.max_tokens
         while True:
             step += 1
             last = step >= self.config.max_task_steps
@@ -127,7 +128,7 @@ class AgentRuntime:
                                  "No more tool calls are available. Reply now with the final JSON answer only."})
             offered = tools if tools and not last else None
             response = await self.gateway.acomplete(messages, component=f"{agent}:{phase}", tools=offered,
-                                                    max_tokens=self.config.max_tokens)
+                                                    max_tokens=max_tokens)
             message = response.choices[0].message
             calls = list(message.tool_calls or [])
             if calls and offered and role is not None:
@@ -149,13 +150,27 @@ class AgentRuntime:
             except (ValueError, ValidationError) as exc:
                 problem = _problem_text(exc)
                 repairs += 1
+                finish = response.choices[0].finish_reason
+                usage = response.usage
+                reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None)
                 self.emitter.emit("output_invalid", agent=agent, task_id=task_id, phase=phase, repair=repairs,
-                                  problem=problem[:200])
+                                  problem=problem[:200], finish_reason=finish, max_tokens=max_tokens,
+                                  completion_tokens=usage.completion_tokens if usage else None,
+                                  reasoning_tokens=reasoning, reply_chars=len(text), reply_tail=text[-160:])
                 if repairs > self.config.max_repairs:
                     raise AgentFailed("malformed_output", f"no valid answer after {repairs - 1} repair(s): {problem[:200]}") from None
-                messages += [{"role": "assistant", "content": text or "(empty reply)"},
-                             {"role": "user", "content": f"Your reply was invalid: {problem}. "
-                                                         "Reply again with ONLY the JSON object in the required format."}]
+                if finish == "length":
+                    # Cut off by the output limit: asking again at the same limit would most likely be cut off again,
+                    # and the broken text is useless context. Retry with a larger limit and ask for a shorter answer.
+                    max_tokens = min(max_tokens * 2, self.config.max_tokens_cap)
+                    messages.append({"role": "user", "content":
+                                     "Your previous reply was cut off by the output limit before the JSON was complete. "
+                                     "Reply again with ONLY the complete JSON object, and keep it shorter: brief strings, "
+                                     "no commentary."})
+                else:
+                    messages += [{"role": "assistant", "content": text or "(empty reply)"},
+                                 {"role": "user", "content": f"Your reply was invalid: {problem}. "
+                                                             "Reply again with ONLY the JSON object in the required format."}]
 
     async def _execute(self, agent: str, task_id: str, role: RoleTools, call: Any, record: RunRecord) -> str:
         name = call.function.name

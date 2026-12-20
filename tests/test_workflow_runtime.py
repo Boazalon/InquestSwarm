@@ -194,3 +194,48 @@ def test_registry_resolves_capabilities_at_runtime():
     assert [c.role for c in registry.lookup("recognition timing")][:1] == ["finance_analyst"]  # no exact match
     assert registry.lookup("quantum_flux") == []
     assert "evidence_reviewer" not in {c.role for c in registry.delegable()}
+
+
+# --- structured-output reliability: a reply cut off by the output limit ------------------------------
+
+async def test_a_truncated_reply_is_retried_with_a_larger_output_limit_and_is_not_replayed(fake_provider):
+    cut = '{"summary": "the unterminated'
+
+    def responder(body, n):
+        if n == 1:
+            return say(cut, finish="length", usage=(300, 700, 640))
+        return say_json({"summary": "ok", "findings": []})
+
+    runtime, provider, budget = build(fake_provider, responder, config=WorkflowConfig(max_tokens=700))
+    out = await ask(runtime, None, RunRecord(), tool_names=())
+    assert out.summary == "ok" and provider.count == budget.used == 2
+    assert provider.bodies[0]["max_tokens"] == 700 and provider.bodies[1]["max_tokens"] == 1400
+    retry = provider.bodies[1]["messages"]
+    assert all(cut not in (m["content"] or "") for m in retry)  # the broken text is not fed back
+    assert "cut off" in retry[-1]["content"].lower() and "shorter" in retry[-1]["content"].lower()
+
+
+async def test_the_larger_limit_is_capped(fake_provider):
+    runtime, provider, _ = build(fake_provider, lambda body, n: say("{", finish="length"),
+                                 config=WorkflowConfig(max_tokens=1500, max_tokens_cap=2048, max_repairs=2))
+    with pytest.raises(AgentFailed):
+        await ask(runtime, None, RunRecord(), tool_names=())
+    assert [b["max_tokens"] for b in provider.bodies] == [1500, 2048, 2048]
+
+
+async def test_an_invalid_reply_that_was_not_truncated_keeps_the_limit(fake_provider):
+    runtime, provider, _ = build(fake_provider, lambda body, n: say("prose") if n == 1 else say_json({"summary": "x"}))
+    await ask(runtime, None, RunRecord(), tool_names=())
+    assert [b["max_tokens"] for b in provider.bodies] == [700, 700]
+
+
+async def test_an_invalid_reply_is_logged_with_finish_reason_tokens_and_a_bounded_tail(fake_provider):
+    def responder(body, n):
+        return say("x" * 500 + 'tail"', finish="length", usage=(300, 700, 640)) if n == 1 else say_json({"summary": "x"})
+
+    runtime, *_ = build(fake_provider, responder)
+    await ask(runtime, None, RunRecord(), tool_names=())
+    event = next(e for e in runtime.emitter.events if e.kind == "output_invalid")
+    assert event.detail["finish_reason"] == "length" and event.detail["completion_tokens"] == 700
+    assert event.detail["reasoning_tokens"] == 640 and event.detail["reply_chars"] == 505
+    assert event.detail["reply_tail"].endswith('tail"') and len(event.detail["reply_tail"]) <= 160

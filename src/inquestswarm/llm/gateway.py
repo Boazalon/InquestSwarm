@@ -25,6 +25,7 @@ from openai import AsyncOpenAI, OpenAI
 from openai.types.chat import ChatCompletion
 
 from inquestswarm.llm.budget import CallBudget
+from inquestswarm.llm.usage import UsageMeter
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +68,7 @@ class ModelGateway:
         self.model = model
         self.max_attempts = max_attempts
         self.backoff_s = backoff_s
+        self.usage = UsageMeter()
         self._sleep = sleep
         common: dict[str, Any] = {
             "api_key": api_key,
@@ -93,11 +95,21 @@ class ModelGateway:
         return self.backoff_s * (2 ** (attempt - 1))
 
     def _log_success(self, component: str, attempt: int, started: float, resp: ChatCompletion) -> None:
+        seconds = time.perf_counter() - started
         usage = resp.usage
+        details = getattr(usage, "completion_tokens_details", None)
+        reasoning = getattr(details, "reasoning_tokens", None)
+        finish = resp.choices[0].finish_reason if resp.choices else None
+        if usage is not None:
+            self.usage.record(component, prompt=usage.prompt_tokens or 0, completion=usage.completion_tokens or 0,
+                              reasoning=reasoning or 0, total=usage.total_tokens or 0, finish_reason=finish,
+                              seconds=seconds)
         logger.info(
-            "model call ok run_id=%s component=%s model=%s attempt=%d duration_ms=%.0f total_tokens=%s",
-            self.budget.run_id, component, self.model, attempt,
-            (time.perf_counter() - started) * 1000, usage.total_tokens if usage else None,
+            "model call ok run_id=%s component=%s model=%s attempt=%d duration_ms=%.0f finish_reason=%s "
+            "prompt_tokens=%s completion_tokens=%s reasoning_tokens=%s total_tokens=%s",
+            self.budget.run_id, component, self.model, attempt, seconds * 1000, finish,
+            usage.prompt_tokens if usage else None, usage.completion_tokens if usage else None, reasoning,
+            usage.total_tokens if usage else None,
         )
 
     def _log_failure(self, component: str, attempt: int, started: float, error: Exception) -> None:

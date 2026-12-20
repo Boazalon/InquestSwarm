@@ -1,8 +1,10 @@
 import asyncio
+import logging
 
 import httpx
 import pytest
 from conftest import FAKE_KEY, completion, error
+from model_fakes import say
 
 from inquestswarm.llm import BudgetExhausted, CallBudget, ModelCallFailed, ModelGateway
 
@@ -110,3 +112,32 @@ def test_concurrent_async_calls_share_one_budget(fake_provider):
     results = asyncio.run(main())
     assert sum(isinstance(r, BudgetExhausted) for r in results) == 2
     assert provider.count == budget.used == 4
+
+
+# --- usage and finish reason ----------------------------------------------------------------------
+
+def test_usage_is_aggregated_per_component_with_reasoning_and_truncation(fake_provider):
+    replies = {1: say("a", usage=(100, 40, 25)), 2: say('{"cut": "of', finish="length", usage=(200, 700, 650)),
+               3: say("c", usage=(50, 10, None))}
+    provider = fake_provider(lambda body, n: replies[n])
+    gateway = make_gateway(provider, CallBudget(10))
+    gateway.complete(MESSAGES, component="finance_analyst:investigate")
+    gateway.complete(MESSAGES, component="evidence_reviewer:critique")
+    asyncio.run(gateway.acomplete(MESSAGES, component="finance_analyst:investigate"))
+    total = gateway.usage.total
+    assert (total.calls, total.prompt_tokens, total.completion_tokens, total.total_tokens) == (3, 350, 750, 1100)
+    assert total.reasoning_tokens == 675 and total.truncated_replies == 1 and total.model_seconds > 0
+    by = gateway.usage.by_agent()
+    assert set(by) == {"finance_analyst", "evidence_reviewer"} and by["finance_analyst"].calls == 2
+    assert by["evidence_reviewer"].truncated_replies == 1 and by["evidence_reviewer"].completion_tokens == 700
+
+
+def test_failed_attempts_add_no_usage_and_the_call_log_carries_finish_reason_and_token_split(fake_provider, caplog):
+    caplog.set_level(logging.INFO, logger="inquestswarm.llm.gateway")
+    provider = fake_provider(lambda body, n: error(500) if n == 1 else say("ok", finish="length", usage=(120, 80, 60)))
+    gateway = make_gateway(provider, CallBudget(5, run_id="u1"), max_attempts=2)
+    gateway.complete(MESSAGES, component="lead_investigator:plan")
+    assert gateway.usage.total.calls == 1 and gateway.usage.total.total_tokens == 200
+    line = next(r.getMessage() for r in caplog.records if "model call ok" in r.getMessage())
+    for field in ("run_id=u1", "finish_reason=length", "prompt_tokens=120", "completion_tokens=80", "reasoning_tokens=60"):
+        assert field in line, field
