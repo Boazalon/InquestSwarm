@@ -29,7 +29,7 @@ from inquestswarm.evaluation.judge import DEFAULT_EXPECTED, Judgment, judge
 from inquestswarm.llm import CallBudget, ModelGateway
 from inquestswarm.mcp_tools.client import McpToolbox
 from inquestswarm.mcp_tools.reconcile import open_readonly
-from inquestswarm.observability import Tracer, build_tracer
+from inquestswarm.observability import Datadog, Tracer, build_datadog, build_tracer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.graph import InvestigationResult, InvestigationWorkflow
 from inquestswarm.workflow.report import format_event, render_report
@@ -96,7 +96,7 @@ def _exit_code(j: Judgment) -> int:
 
 def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | None = None,
          input_fn: Callable[[str], str] = input, out: TextIO | None = None, env: Mapping[str, str] | None = None,
-         tracer: Tracer | None = None) -> int:
+         tracer: Tracer | None = None, datadog: Datadog | None = None) -> int:
     out = out or sys.stdout
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(prog="inquestswarm", description="Multi-agent investigation of data discrepancies")
@@ -108,6 +108,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     parser.add_argument("--fault", help="controlled tool failure: make this MCP tool fail on every call")
     parser.add_argument("--controlled-flaw", action="store_true", help="inject a labelled wrong intermediate result")
     parser.add_argument("--no-langfuse", action="store_true", help="do not send a Langfuse trace even if the keys are set")
+    parser.add_argument("--no-datadog", action="store_true", help="do not send logs and metrics to Datadog even if the keys are set")
     parser.add_argument("--log-dir", default="logs")
     parser.add_argument("-v", "--verbose", action="store_true", help="also write logs to stderr")
     args = parser.parse_args(argv)
@@ -132,6 +133,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
         say(str(exc))
         return EXIT_SETUP
     tracer = tracer if tracer is not None else build_tracer(env, disabled=args.no_langfuse)
+    datadog = datadog if datadog is not None else build_datadog(env, disabled=args.no_datadog)
     flaw = args.controlled_flaw or env.get("INQUEST_CONTROLLED_FLAW", "").strip().lower() in {"1", "true", "yes"}
     config = WorkflowConfig(controlled_flaw=flaw)
 
@@ -145,14 +147,19 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
         previous_level = logger.level
         logger.setLevel(logging.INFO)
         logger.addHandler(handler)
+        dd_handler = datadog.log_handler(run_id)  # collects this run's records; it is posted when the run is over
+        if dd_handler is not None:
+            logger.addHandler(dd_handler)
         stderr_handler = None
+        started = time.perf_counter()
         if args.verbose:
             stderr_handler = logging.StreamHandler(sys.stderr)
             stderr_handler.setFormatter(handler.formatter)
             logger.addHandler(stderr_handler)
         say(f"\nRun ID: {run_id}   case {case_id}   model {args.model}   budget {args.budget} model calls")
         say(f"Logs: {log_dir / (run_id + '.log')}   fault: {args.fault or 'none'}   controlled flaw: {'ON' if flaw else 'off'}")
-        say(f"Langfuse: {tracer.description}\n")
+        say(f"Langfuse: {tracer.description}")
+        say(f"Datadog: {datadog.description}\n")
         budget = CallBudget(args.budget, run_id=run_id)
         gateway = factory(budget, args.model)
 
@@ -169,8 +176,17 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
                 say(f"Langfuse trace: {tracer.trace_id}   (session id and trace name carry the run ID {run_id})")
             judgment = judge(result, Path(args.expected))  # the ground truth is read here, after the run
             say("\n" + render_judgment(judgment))
+            if datadog.enabled:
+                say(datadog.publish_run(result, judgment.verdict) + f"   (run {run_id}; the run ID is a log attribute, never a metric tag)")
             return _exit_code(judgment)
+        except Exception:
+            if datadog.enabled:  # a run that dies without a result is still a run, with the final status "crashed"
+                say(datadog.publish_crash(case_id, time.perf_counter() - started))
+            raise
         finally:
+            if dd_handler is not None:
+                logger.removeHandler(dd_handler)
+                say(datadog.finish_logs(dd_handler))  # posts the buffered log records
             tracer.flush()  # a short-lived process must hand its spans over before it ends
             logger.removeHandler(handler)
             handler.close()

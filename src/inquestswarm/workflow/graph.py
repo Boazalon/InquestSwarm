@@ -131,6 +131,7 @@ class InvestigationResult:
     usage_by_agent: dict[str, UsageTotals] = field(default_factory=dict)
     elapsed_s: float = 0.0  # wall time of the run
     notes: list[str] = field(default_factory=list)
+    tool_errors: dict[str, int] = field(default_factory=dict)  # failed MCP calls per discovered tool (0 for a healthy tool)
 
     @property
     def concurrency(self) -> list[WaveTiming]:
@@ -147,6 +148,7 @@ class InvestigationWorkflow:
         self.config = config or WorkflowConfig()
         self.tracer = tracer or Tracer()
         self.trace_info = trace_info or {}  # extra facts about the run for the root observation (for example the injected fault)
+        self.toolbox = toolbox
         self.discovered_tools = sorted(toolbox.tools)
         self.emit = Emitter(run_id, progress, self.tracer)
         self.runtime = AgentRuntime(gateway, self.emit, self.config)
@@ -191,7 +193,8 @@ class InvestigationWorkflow:
                 evidence=evidence_registry(final["evidence"]), budget_used=budget.used, budget_limit=budget.limit,
                 budget_denied=budget.denied, revision_rounds=final["revision_round"],
                 controlled_flaw=any(f.controlled_flaw for f in findings), usage=self.gateway.usage.total,
-                usage_by_agent=self.gateway.usage.by_agent(), elapsed_s=self.emit.now(), notes=final.get("notes", []))
+                usage_by_agent=self.gateway.usage.by_agent(), elapsed_s=self.emit.now(), notes=final.get("notes", []),
+                tool_errors={name: self.toolbox.failed_calls[name] for name in sorted(self.toolbox.tools)})
             self.emit.emit("run_end", status=result.status, model_calls=budget.used, outcome=(result.answer or {}).get("outcome"),
                            total_tokens=result.usage.total_tokens, elapsed_s=round(result.elapsed_s, 1))
             trace.finish(self._run_summary(result), level=_RUN_LEVEL.get(result.status), message=result.status)

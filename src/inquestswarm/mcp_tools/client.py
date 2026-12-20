@@ -16,6 +16,7 @@ import logging
 import os
 import sys
 import time
+from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -68,6 +69,9 @@ class McpToolbox:
     timeout_s: float = 30.0
     tools: dict[str, ToolSpec] = field(default_factory=dict)
     calls_sent: int = 0  # requests that actually reached the server
+    # Failed tool calls per tool, counted at the one place every failure passes (``_log_failure``): once per call, whatever number of
+    # log lines and trace events the same failure also produces (the server log, this log and the workflow event each mention it).
+    failed_calls: Counter[str] = field(default_factory=Counter)
     tracer: Tracer = field(default_factory=Tracer)  # every call, denial and failure becomes a tool observation when a real one is set
 
     @classmethod
@@ -142,6 +146,7 @@ class McpToolbox:
         return evidence
 
     def _log_failure(self, role: str, name: str, arguments: dict[str, Any], started: float, reason: str) -> None:
+        self.failed_calls[name] += 1
         logger.error("run_id=%s role=%s tool=%s args=%s outcome=failed reason=%s duration_ms=%.1f", self.run_id, role,
                      name, arguments, reason, (time.perf_counter() - started) * 1000)
 

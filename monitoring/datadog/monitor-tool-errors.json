@@ -1,0 +1,14 @@
+{
+  "name": "InquestSwarm: MCP tool failures detected",
+  "type": "query alert",
+  "query": "sum(last_5m):sum:inquestswarm.tool.errors{service:inquestswarm}.as_count() > 0",
+  "message": "{{#is_alert}}An InquestSwarm run reported failed MCP tool calls: {{value}} in the last 5 minutes. The run degrades instead of stopping (status `degraded`). Find the run in Logs: `service:inquestswarm status:error`, and read its `run_id` attribute. A controlled failure (`--fault <tool>`) triggers this on purpose.{{/is_alert}}\n{{#is_recovery}}No failed tool calls in the last 5 minutes.{{/is_recovery}}",
+  "tags": ["service:inquestswarm", "requirement:tool-failure"],
+  "options": {
+    "thresholds": {"critical": 0},
+    "notify_no_data": false,
+    "require_full_window": false,
+    "include_tags": true,
+    "evaluation_delay": 60
+  }
+}

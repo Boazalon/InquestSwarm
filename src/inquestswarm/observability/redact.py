@@ -22,7 +22,7 @@ MAX_STRING = 6000
 MAX_ITEMS = 60
 MAX_DEPTH = 8
 
-_SECRET_ENV_NAME = re.compile(r"(?i)(api[_-]?key|secret|token|passw|credential)")
+_SECRET_ENV_NAME = re.compile(r"(?i)(api[_-]?key|app[_-]?key|secret|token|passw|credential)")
 _SECRET_KEY_NAME = re.compile(r"(?i)^(authorization|proxy-authorization|x-api-key|api[_-]?key|apikey|secret|password|passwd|"
                               r"credentials?|.*_secret|.*_password|.*_api_key|access_token|refresh_token|auth_token|id_token|"
                               r"bearer|.*_secret_key)$")

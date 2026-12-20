@@ -1,0 +1,99 @@
+{
+  "title": "InquestSwarm: runs, duration and tool errors",
+  "description": "Run counts by final status, run duration and failed MCP tool calls of the InquestSwarm investigation CLI. Metrics are tagged with status, outcome, verdict, case and tool; never with a run ID (the run ID is a log attribute).",
+  "layout_type": "ordered",
+  "template_variables": [
+    {"name": "env", "prefix": "env", "default": "*"}
+  ],
+  "widgets": [
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Runs by final status",
+        "show_legend": true,
+        "legend_layout": "auto",
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "queries": [
+              {"data_source": "metrics", "name": "runs", "query": "sum:inquestswarm.run.count{service:inquestswarm,$env} by {status}.as_count()"}
+            ],
+            "formulas": [{"formula": "runs"}],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "query_value",
+        "title": "Runs in the selected period",
+        "autoscale": true,
+        "precision": 0,
+        "requests": [
+          {
+            "response_format": "scalar",
+            "queries": [
+              {"data_source": "metrics", "name": "runs", "query": "sum:inquestswarm.run.count{service:inquestswarm,$env}.as_count()", "aggregator": "sum"}
+            ],
+            "formulas": [{"formula": "runs"}]
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Run duration (seconds) by final status",
+        "show_legend": true,
+        "legend_layout": "auto",
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "queries": [
+              {"data_source": "metrics", "name": "duration", "query": "avg:inquestswarm.run.duration_seconds{service:inquestswarm,$env} by {status}"}
+            ],
+            "formulas": [{"formula": "duration"}],
+            "display_type": "line"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Tool errors by tool (failed MCP calls)",
+        "show_legend": true,
+        "legend_layout": "auto",
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "queries": [
+              {"data_source": "metrics", "name": "errors", "query": "sum:inquestswarm.tool.errors{service:inquestswarm,$env} by {tool}.as_count()"}
+            ],
+            "formulas": [{"formula": "errors"}],
+            "display_type": "bars"
+          }
+        ]
+      }
+    },
+    {
+      "definition": {
+        "type": "timeseries",
+        "title": "Task verdict (passed / failed / not judged)",
+        "show_legend": true,
+        "legend_layout": "auto",
+        "requests": [
+          {
+            "response_format": "timeseries",
+            "queries": [
+              {"data_source": "metrics", "name": "verdicts", "query": "sum:inquestswarm.run.count{service:inquestswarm,$env} by {verdict}.as_count()"}
+            ],
+            "formulas": [{"formula": "verdicts"}],
+            "display_type": "bars"
+          }
+        ]
+      }
+    }
+  ]
+}
