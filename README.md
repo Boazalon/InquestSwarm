@@ -12,4 +12,6 @@ uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # real run: ne
 
 Langfuse tracing is on whenever `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set (`--no-langfuse` turns it off): `docs/observability.md`.
 
+Datadog logs and metrics are sent when `DD_API_KEY` and `DD_SITE` are set (`--no-datadog` turns it off); setup, dashboard and monitor: `docs/datadog.md`.
+
 Design: `docs/architecture.md`, workflow: `docs/workflow.md`, MCP layer: `docs/mcp.md`, requirements: `docs/requirements.md`.
