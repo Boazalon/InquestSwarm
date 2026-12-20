@@ -7,7 +7,7 @@ model behaves in this workflow is unverified.
 ```
 uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # needs OPENROUTER_API_KEY (in .env, git-ignored)
 uv run --env-file .env inquestswarm                               # interactive menu
-options: --budget N  --model M  --fault <mcp_tool>  --controlled-flaw  --log-dir D  -v
+options: --budget N  --model M  --fault <mcp_tool>  --controlled-flaw  --no-langfuse  --log-dir D  -v
 ```
 `inquestswarm` is the console script of `[project.scripts]` (`inquestswarm.evaluation.cli:main`); `python -m inquestswarm.evaluation` is equivalent.
 Use `uv sync --group comparison` (not a bare `uv sync`, which removes the optional CrewAI group) to re-sync the environment.
@@ -30,7 +30,8 @@ START -> plan --Send per task--> specialist (parallel) -> route_referrals --Send
 | `workflow/registry.py` | capability cards and runtime lookup |
 | `workflow/prompts.py` | distinct instructions and output contracts per agent |
 | `workflow/review.py`, `answer.py` | deterministic evidence checks; answer assembly and verification (pure) |
-| `workflow/report.py`, `trace.py` | progress lines and the final report; the run trace (one event per notable step) |
+| `workflow/report.py`, `trace.py` | progress lines and the final report; the run trace (one event per notable step, also forwarded to Langfuse) |
+| `workflow/node_tracing.py` | wraps each graph node in an agent observation of the Langfuse trace (`docs/observability.md`) |
 | `evaluation/cli.py`, `judge.py` | interactive CLI and the task-success judgment (the only code that reads ground truth) |
 
 ## The five agents
@@ -186,7 +187,7 @@ because `route`, `review` and `report` check the same flag.
 - Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
   with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
 - Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 was the last live run and it preceded the coordination rules; a fourth live run, not a test, is needed.
-- Langfuse tracing, Datadog logs, metrics and monitor (R8, R12), the CrewAI comparison (R13), the video and submission.
+- Delivery of traces to Langfuse Cloud (R8 is tested offline only); Datadog logs, metrics and monitor (R12), the CrewAI comparison (R13), the video and submission.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.
 

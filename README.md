@@ -10,4 +10,6 @@ uv run pytest                                              # offline: no network
 uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # real run: needs OPENROUTER_API_KEY, spends model calls
 ```
 
+Langfuse tracing is on whenever `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set (`--no-langfuse` turns it off): `docs/observability.md`.
+
 Design: `docs/architecture.md`, workflow: `docs/workflow.md`, MCP layer: `docs/mcp.md`, requirements: `docs/requirements.md`.

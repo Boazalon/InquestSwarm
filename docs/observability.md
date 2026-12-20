@@ -1,0 +1,105 @@
+# Langfuse tracing (R8)
+
+Status: **written and tested offline**: the real Langfuse SDK (5.3.0) and OpenTelemetry pipeline, with an in-memory span exporter in
+place of the network, and controlled model responses. **No span has been delivered to Langfuse Cloud**; that needs the student's free
+account and keys and a live run. Datadog (R12) is a separate task and is not part of this document.
+
+## Setup (student)
+
+1. Create a free Langfuse Cloud project; copy its public and secret key and the region's host.
+2. In the git-ignored `.env`: `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST` (for example `https://cloud.langfuse.com`
+   or `https://us.cloud.langfuse.com`). `.env.example` lists the names with empty values.
+3. `uv run --env-file .env inquestswarm --case INV-1001 --budget 30`. The CLI prints `Langfuse: Langfuse (<host>)` before the run and
+   `Langfuse trace: <trace id>` after it. Without both keys it prints `Langfuse: off (...)` and the run is unchanged. `--no-langfuse`
+   turns it off although the keys are set.
+
+## One run ID
+
+| Where | How the run ID appears |
+|---|---|
+| CLI output, logs, MCP server log | `run-YYYYMMDD-HHMMSS-xxxx` (unchanged) |
+| Langfuse session | `session.id` = run ID on **every** observation (find the run with the *Sessions* filter) |
+| Langfuse trace | name `inquestswarm <run ID>`; trace metadata `run_id`; tags `inquestswarm`, `case:<id>` |
+| Langfuse trace ID | `Langfuse.create_trace_id(seed=run_id)`: deterministic, so the run ID alone yields the trace ID; printed by the CLI and logged as `langfuse_trace_id=` |
+
+## What a trace contains
+
+```
+investigation INV-1001                 span   input: case, model, budget, max_tokens, flaw, injected fault
+                                              output: status, outcome, unexplained, calls, tokens (prompt/completion/reasoning/total),
+                                                      model seconds, elapsed, per-agent calls and tokens; level WARNING/ERROR by status
+  lead_investigator:plan               agent  one per graph node execution: <agent>:<task id>, route, review-N, report
+  sales_analyst:T1  /  finance_analyst:T2   (run concurrently: their intervals overlap in the trace)
+    sales_analyst:investigate          generation  one per model ATTEMPT (retries included): model, max_tokens, temperature, messages,
+                                                   reply or tool calls, input/output/total tokens, finish reason, reasoning tokens, duration
+    get_case, sales_record_review ...  tool   one per MCP call: role, arguments, evidence ID, rows, amount, summary, duration;
+                                              level ERROR for a failure (reason), WARNING for a denied call
+    delegation, referral_raised, ...   event  handoffs (metadata kind=handoff): the referral, its capability, the registry candidates, the
+                                              trigger evidence, `resolved_from_registry`; plus findings, reviews, revisions, warnings
+```
+
+| Required | Where it is |
+|---|---|
+| Run | root span `investigation <case>` |
+| Agents | `agent` observations, one per task and per Lead/Reviewer step |
+| Models | `generation` observations; the count equals the gateway's budget counter (a test asserts it) |
+| Handoffs | `event` observations named `delegation`, `referral_raised`, `referral_lookup`, `referral_duplicate`, `referral_dismissed`, `dismissal_overruled`, `revision_requested`, `coverage_gap`, `finding_withdrawn` |
+| MCP tools | `tool` observations (client side; the server process writes its own log with the same run ID) |
+| Timing | span start and end, `duration_ms` on model calls; overlapping agent tasks show the concurrency |
+| Token usage | per generation (`usage_details`) and totals on the root |
+| Outcomes | root `status` and `outcome`; agent output (`done`/`failed`, findings, verdicts); level and status message |
+| Errors | `level=ERROR` with a status message on failed model attempts (provider status, retryable) and failed tools; `WARNING` on denied tools, failed tasks, degraded or budget-exhausted runs |
+
+An observation that is already a span (task start/end, tool selected/result, run start/end) is **not** also sent as an event.
+A budget-denied attempt is not a generation (no request was made); it appears as the `budget_exhausted` event.
+
+## Secret protection
+
+Everything leaves through `observability/redact.py`, at three layers (see its docstring): exact values of environment variables whose
+name says key, secret, token, password or credential (and both Langfuse keys); well-known credential shapes (`sk-or-v1-...`,
+`sk-lf-...`, `pk-lf-...`, `Bearer ...`, `Basic ...`); values under keys such as `authorization` or `api_key`. Names, metadata, inputs,
+outputs, status messages and the trace-level attributes (session, trace name, tags, metadata) are all cleaned, and the same redactor is
+installed as the SDK's `mask` as a second line. Strings are cut at 6,000 characters, lists at 60 items.
+
+Verified (offline): canary keys planted in the environment, in a model reply that later becomes part of the reviewer's prompt, in a tool
+error text, in an authorization header and in the Langfuse keys themselves do not appear anywhere in the exported attributes; disabling
+the redactor makes four tests fail. The first version of the tracer leaked a canary through the trace-level metadata, which the SDK's
+`mask` does not cover; the secret test found it and the attributes are now cleaned explicitly.
+
+**What is sent:** full prompts and replies of the investigation (the data is synthetic), with secrets removed. The keys, the `.env`
+file and HTTP headers are never part of any payload.
+
+## Behaviour on failure
+
+`Tracer` is a null object, so a run without Langfuse is byte-for-byte the previous behaviour. Every Langfuse call is guarded: an error is
+logged once per place (`langfuse tracing failed in ...`) and the investigation continues with the same result (test:
+`test_a_broken_tracing_backend_never_changes_the_run`). A client that cannot start degrades to "off" with the reason in the CLI.
+`OTEL_SDK_DISABLED=true` (formerly in `.env.example`) would silence Langfuse without a word, so it is cleared in this process; CrewAI's own
+telemetry keeps its separate switches.
+
+## Cost of tracing
+
+No model call. A scripted 13-call run produced 47 observations (13 generations, 8 tools, 8 agents, 17 events, 1 root) and about 100 KB of
+attributes; a real 30-call run should be of the order of 50 to 120 observations. Check the current free-tier limit of the Langfuse plan.
+
+## Verification
+
+| Claim | Evidence (offline) |
+|---|---|
+| One trace; the run ID is the session, in the name and the metadata of every observation; the trace ID derives from it | `test_a_run_is_one_trace_that_carries_the_run_id` |
+| Run, agent, generation, tool nesting; tasks own their model calls | `test_the_observations_nest_...` |
+| Every model attempt and every MCP call is an observation; none is invented | `test_every_model_attempt_and_every_mcp_call_is_an_observation` |
+| Handoffs carry the referral, the registry candidates and the trigger | `test_handoffs_are_events_...` |
+| Concurrent tasks overlap | `test_concurrent_agent_tasks_overlap_in_time_in_the_trace` |
+| Model parameters, usage, finish reason, timing; run-level outcome and tokens | `test_model_calls_carry_...`, `test_the_run_observation_reports_...` |
+| Errors: failed tool, denied tool, failed model attempts with status, budget exhaustion | four tests in the *errors* section |
+| Coordination rules appear in the trace | `test_the_coordination_rules_leave_their_marks_in_the_trace` |
+| No secret leaves; redaction is what prevents it | `test_no_secret_reaches_the_trace_...`, `test_secrets_in_arguments_...`, two redactor tests, mutation check |
+| A broken backend changes nothing | `test_a_broken_tracing_backend_never_changes_the_run` |
+| CLI: same run ID in the output, the log and the trace; `--no-langfuse` | two tests at the end of `tests/test_tracing.py` |
+
+## Not verified / open
+
+- Delivery to Langfuse Cloud, how the UI renders the trace (nesting, sessions, levels), and flush time at the end of a real run.
+- The default exporter (OTLP over HTTP, gzip) is the SDK's own and is not exercised offline.
+- `opentelemetry-sdk` is used by the tests through Langfuse's own dependency; it is not declared separately.

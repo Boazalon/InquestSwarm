@@ -119,7 +119,8 @@ Details, tool list and allowlists: `docs/mcp.md`.
 - Datadog is accessed agentless over its HTTP API (no local Datadog Agent).
 - Datadog access must come from the **GitHub Student Developer Pack**. Eligibility and access are
   verified early by the student. A generic time-limited trial is not relied on.
-- Langfuse Cloud free tier. No self-hosting.
+- Langfuse Cloud free tier. No self-hosting. Implemented behind the `Tracer` interface (`src/inquestswarm/observability/`): run, agent, model-attempt, handoff and
+  MCP-tool observations, secret redaction, failure isolation. Details and verification level: `docs/observability.md`.
 
 ## 12. Framework comparison (correction 4)
 
