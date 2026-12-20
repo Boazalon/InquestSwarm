@@ -1,7 +1,7 @@
 # MCP server and client
 
 Status: written and tested offline at integration level (real stdio subprocess, no model, no network, no API key).
-Not yet done: a model choosing tools, the agent workflow, Langfuse and Datadog.
+The agent workflow built on it is in `docs/workflow.md`. Not yet done: a real model choosing tools, Langfuse and Datadog.
 
 ```
 python -m inquestswarm.mcp_tools.server --db data/inquest.db      # started by the client, speaks MCP on stdio
@@ -108,4 +108,4 @@ the intended trigger of the Datadog tool-failure monitor (R12); it is distinct f
 | Evidence that only names an order, or shows another kind of fact, is rejected | integration | pass |
 | Bridge equals the planted truth for 3 seeds; ordinary months reconcile; single attribution | unit | 8 tests in `tests/test_reconcile.py` pass |
 | Fault injection (persistent, targeted, logged, typo-safe) | integration | pass |
-| A model selects tools through MCP | not run | pending: no model call was made |
+| Agents select tools and arguments through MCP | end-to-end, controlled model responses | `docs/workflow.md`; a real model has not been run |

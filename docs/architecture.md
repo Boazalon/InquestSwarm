@@ -22,7 +22,7 @@ The problem is split across agents for concrete reasons, not for decoration:
 | Agent | Unique decisions | Tool domain |
 |---|---|---|
 | Lead Investigator (coordinator) | Reads the case, plans, discovers agents in the registry, delegates, decides when to stop, writes the report | case, bridge |
-| Sales Analyst | Scope: which orders count (cancelled, refunded, test orders) | `sales_*` |
+| Sales Analyst | Scope: which orders count (cancelled, refunded, test orders) | `sales_record_review`, `trace_order` |
 | Finance Analyst | Timing and value: recognition date, FX, fees | `ledger_*`, `fx_*` |
 | BI / Pipeline Analyst | Definition and process: metric definition, filters, ETL duplicates or gaps | `bi_*`, `etl_*` |
 | Evidence Reviewer | Accepts or rejects each finding and returns targeted feedback | evidence, bridge |
@@ -131,6 +131,10 @@ Details, tool list and allowlists: `docs/mcp.md`.
 - Three identical comparison cases, each meaningful for both agents: each requires an analyst
   finding and a reviewer decision, and at least one leads to `revise`.
 
-## 13. Explicitly out of scope
+## 13. Workflow, CLI and judgment
+
+Implemented as described in `docs/workflow.md` (graph, state, delegation, review, failure policy, CLI). The CLI and the task-success judgment live in `evaluation/` so that the workflow never imports or reads the ground truth.
+
+## 14. Explicitly out of scope
 
 UI, external databases, Docker, self-hosted services, free-form SQL tools, and LangChain chat-model wrappers.
