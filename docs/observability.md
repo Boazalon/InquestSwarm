@@ -1,8 +1,9 @@
 # Langfuse tracing (R8)
 
-Status: **written and tested offline**: the real Langfuse SDK (5.3.0) and OpenTelemetry pipeline, with an in-memory span exporter in
-place of the network, and controlled model responses. **No span has been delivered to Langfuse Cloud**; that needs the student's free
-account and keys and a live run. Datadog (R12) is a separate task and is not part of this document.
+Status: **tested offline** (the real Langfuse SDK 5.3.0 and OpenTelemetry pipeline, an in-memory span exporter in place of the network,
+controlled model responses) and **delivered once to Langfuse Cloud**: the trace of run `run-20261220-182422-638c` (trace ID
+`2182c4f00435fc2ceb1081f6ccc5f83d`) appeared in the UI; the student confirmed it, the investigation itself had failed
+(`docs/evidence/live-run-20261220-182422-638c.md`). Datadog (R12) is a separate document: `docs/datadog.md`.
 
 ## Setup (student)
 
@@ -100,6 +101,6 @@ attributes; a real 30-call run should be of the order of 50 to 120 observations.
 
 ## Not verified / open
 
-- Delivery to Langfuse Cloud, how the UI renders the trace (nesting, sessions, levels), and flush time at the end of a real run.
-- The default exporter (OTLP over HTTP, gzip) is the SDK's own and is not exercised offline.
+- How the UI renders the trace (nesting, sessions, levels) and the flush time at the end of a real run: only delivery was confirmed. The
+  default exporter (OTLP over HTTP) was exercised by that one live run, not offline.
 - `opentelemetry-sdk` is used by the tests through Langfuse's own dependency; it is not declared separately.
