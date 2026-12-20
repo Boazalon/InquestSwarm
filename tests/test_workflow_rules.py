@@ -17,9 +17,11 @@ from inquestswarm.workflow.review import (
     check_finding,
     coverage_gaps,
     dismissal_problem,
+    duplicate_referrals,
+    invented_evidence_refs,
     observable_causes,
 )
-from inquestswarm.workflow.state import Finding, FindingVerdict, Review, current_findings
+from inquestswarm.workflow.state import Finding, FindingVerdict, Referral, ReferralRecord, Review, current_findings
 
 
 def row(obs, rid, amount):
@@ -209,3 +211,50 @@ def test_a_withdrawn_finding_is_never_a_cause_claim():
     withdrawn = finding(cause=None, amount_cents=None, withdrawn=True, withdrawal_reason="not supported")
     assert withdrawn.withdrawn and check_finding(withdrawn, REGISTRY, BRIDGE) == []
     assert [g.observation for g in coverage_gaps([withdrawn], BRIDGE)] == ["recognition_shift"]  # the gap re-opens
+
+
+# --- hallucinated evidence references in reviewer feedback (run 3) --------------------------------------------
+
+REAL_ID = "EV-4a01670d767f"
+
+
+def test_invented_evidence_ids_are_found_in_every_text_of_a_verdict():
+    texts = ["missing EV-REFUND-001 in the claim", "EV-EXCLUDED-001", REAL_ID, "a ledger check of refunds"]
+    assert invented_evidence_refs(texts, {REAL_ID}) == ["EV-REFUND-001", "EV-EXCLUDED-001"]
+
+
+def test_real_evidence_ids_and_plain_words_are_not_flagged():
+    assert invented_evidence_refs([f"cite {REAL_ID}", "EVidence of refunds", "pre-EV words", ""], {REAL_ID}) == []
+
+
+def test_each_invented_id_is_reported_once_in_order_of_appearance():
+    assert invented_evidence_refs(["EV-A-1 and EV-B-2", "EV-A-1"], set()) == ["EV-A-1", "EV-B-2"]
+
+
+# --- repeated referrals on the same evidence and capability (run 3) --------------------------------------------
+
+def referral_record(rid, capability="sales_refunds", evidence="EV-617e653c862a", status="pending"):
+    return ReferralRecord(referral_id=rid, from_agent="sales_analyst", finding_key=None, status=status,
+                          referral=Referral(capability=capability, reason="r", evidence_id=evidence))
+
+
+def test_a_referral_repeating_a_settled_one_is_a_duplicate_of_it():
+    settled = {"R-T1.1v2": referral_record("R-T1.1v2", status="delegated")}
+    pending = {"R-T1.1v3": referral_record("R-T1.1v3")}
+    assert duplicate_referrals(pending, settled) == {"R-T1.1v3": "R-T1.1v2"}
+
+
+def test_the_same_capability_on_other_evidence_or_other_capability_on_the_same_evidence_is_new():
+    settled = {"R1": referral_record("R1", status="delegated")}
+    pending = {"R2": referral_record("R2", evidence="EV-other00000000"), "R3": referral_record("R3", capability="ledger_coverage")}
+    assert duplicate_referrals(pending, settled) == {}
+
+
+def test_within_one_batch_the_first_referral_is_kept_and_the_repeats_are_duplicates():
+    pending = {rid: referral_record(rid) for rid in ("R-T5.1v2", "R-T1.1v3", "R-T1.1v4")}
+    assert duplicate_referrals(pending, {}) == {"R-T5.1v2": "R-T1.1v3", "R-T1.1v4": "R-T1.1v3"}  # sorted by id: T1.1v3 first
+
+
+def test_a_referral_that_was_dismissed_or_unresolved_before_also_counts_as_settled():
+    for status in ("dismissed", "unresolved", "skipped"):
+        assert duplicate_referrals({"R2": referral_record("R2")}, {"R1": referral_record("R1", status=status)}) == {"R2": "R1"}

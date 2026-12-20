@@ -123,6 +123,22 @@ were hidden reasoning. It also showed three failures that no output limit fixes.
 Not changed: the model, the architecture, the run budget (the CLI default stays 60, the live runs used 30), `max_repairs` (1). Not shown by any run yet:
 that these changes make a *real* model succeed; they are verified offline against controlled responses that reproduce each failure.
 
+## Coordination rules (after the third live run)
+
+**Run 3** (`docs/evidence/live-run-20261220-174922-f5e3.md`) ended with `budget_exhausted` at 30 calls although the bridge residual was 0. No tool, model or
+schema failed in the way of runs 1 and 2; the calls went to coordination loops. Each change answers one observed behaviour, and none touches the architecture,
+the model or the run budget:
+
+| Observed in run 3 | Rule now |
+|---|---|
+| `sales_refunds` on `EV-617e653c862a` raised three times (`R-T1.1v2`, `v3`, `R-T5.1v2`), first one already delegated | `duplicate_referrals` (`review.py`): a pending referral with the same capability **and** trigger evidence as any earlier one (any status) is marked `skipped` ("duplicate of ...") with a `referral_duplicate` event. No registry lookup, no routing call, no task. A new capability or new evidence is still delegated |
+| The reviewer asked for `EV-REFUND-001`, `EV-EXCLUDED-001`, `EV-LEDGER-001`, which exist nowhere | the critique validator rejects any verdict whose `reason` or `required_evidence` names an `EV-...` ID that is not in the run (`invented_evidence_refs`). The reply goes back once (counted, like any repair) with the IDs that exist; if it still invents, the critique fails and **only the deterministic checks decide**, so an invented ID never becomes feedback. The critique prompt lists `KNOWN_EVIDENCE_JSON` and asks for missing evidence to be described in words |
+| Findings with `cause = null` (T1.1, T5.1) went through up to three revisions on the critique's opinion alone | an observation without a cause claim and without a deterministic problem is **accepted**; the critique's objection is kept as `FindingVerdict.reservation`, shown in the `finding_accepted` event and listed as a limitation in the report. It never creates a revision task. A deterministic problem (for example unknown evidence) still does. This is what "Interpretations to approve", item 2, always said; the code now matches it |
+| T4.1, a clean `timing_cutoff` finding, was sent back for a non-existent ID | covered by the second rule; a cause claim keeps full feedback-driven revision (an objection to a cause claim still produces a revision, see `test_a_cause_claim_with_the_same_objection_is_still_revised`) |
+
+Discovery-based delegation is unchanged: the registry lookup, the coverage gap and the Lead's choice still produce a handoff whenever a new capability or new evidence is
+involved. Not changed and still open from run 3: a specialist that reports a negative tool result (0 rows) as a cause claim without an amount fails its task after one repair.
+
 ## Usage and elapsed time
 
 `ModelGateway.usage` (`llm/usage.py`) aggregates the successful calls: prompt, completion and reasoning tokens, total, replies cut off by the limit and
@@ -152,6 +168,10 @@ model contains `expected`, `scenario` or the scenario ID.
 | Schema errors name the field, the value sent and the valid evidence IDs | three tests in `test_workflow_runtime.py` |
 | `TOOL_OBSERVATIONS` matches what every tool returns in all six scenarios | `test_declared_tool_observations_cover_what_every_tool_returns` |
 | Revision after a wrong amount, after a qualitative objection, bounded, controlled flaw labelled | five tests in `test_workflow_e2e.py` |
+| A repeated referral (same capability and evidence) is not delegated again; a new capability or evidence is | `test_a_referral_on_the_same_evidence_...`, `test_new_capability_or_new_evidence_...`, four unit tests in `test_workflow_rules.py` |
+| Invented evidence IDs in reviewer feedback are rejected and never reach an analyst | `test_a_reviewer_that_invents_evidence_ids_...`, `test_a_reviewer_that_keeps_inventing_ids_...`, three unit tests |
+| An observation without a cause is accepted with its reservation kept as a limitation; a cause claim is still revised | `test_a_finding_without_a_cause_is_accepted_...`, `test_a_cause_claim_with_the_same_objection_is_still_revised` |
+| The run-3 pattern (scripted) ends with an answer inside 30 calls (the old code exhausted the budget on it) | `test_the_pattern_of_the_third_live_run_now_ends_with_an_answer_inside_the_same_budget_of_30` |
 | Tool failure and denial degrade the run and are logged with the run ID | `test_a_failing_tool_...`, `test_a_denied_tool_...` |
 | Budget exhaustion at any point stops cleanly (11 limits swept) | `test_exhaustion_at_any_point_of_the_run_ends_cleanly` |
 | Every model request is counted in the shared budget | `provider.count == budget.used` in every run |
@@ -165,7 +185,7 @@ because `route`, `review` and `report` check the same flag.
 
 - Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
   with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
-- Whether the reliability changes above reduce degraded and budget-exhausted live runs. That needs a third live run, not a test.
+- Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 was the last live run and it preceded the coordination rules; a fourth live run, not a test, is needed.
 - Langfuse tracing, Datadog logs, metrics and monitor (R8, R12), the CrewAI comparison (R13), the video and submission.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.

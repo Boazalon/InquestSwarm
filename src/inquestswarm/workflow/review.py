@@ -12,11 +12,12 @@ import anything that can reach the ground truth. A test asserts the two tables a
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import re
+from collections.abc import Collection, Iterable, Mapping
 
 from inquestswarm.mcp_tools.access import ROLE_TOOLS, TOOL_OBSERVATIONS
 from inquestswarm.mcp_tools.evidence import Evidence, EvidenceRow
-from inquestswarm.workflow.state import CoverageGap, Finding, Review, verdict_for
+from inquestswarm.workflow.state import CoverageGap, Finding, ReferralRecord, Review, verdict_for
 
 OBSERVATIONS_FOR_CAUSE: dict[str, frozenset[str]] = {
     "timing_cutoff": frozenset({"recognition_shift"}),
@@ -67,6 +68,45 @@ def dismissal_problem(covered_by: str | None, capability: str, findings: list[Fi
         return (f"finding {covered_by} ({target.cause}) answers a different capability "
                 f"({CAUSE_CAPABILITY.get(target.cause)}) than the referral needs ({capability})")
     return None
+
+
+EVIDENCE_REF = re.compile(r"\bEV-[A-Za-z0-9][A-Za-z0-9_-]*")
+
+
+def invented_evidence_refs(texts: Iterable[str], known: Collection[str]) -> list[str]:
+    """Evidence IDs written in the texts that exist nowhere in the run, once each, in order of appearance.
+
+    Real IDs are ``EV-`` plus a hash of the tool call. A reviewer that asks for ``EV-REFUND-001`` asks for something no analyst can
+    produce, because the ID of future evidence is not known in advance: what is missing has to be described, not numbered.
+    """
+    invented: dict[str, None] = {}
+    for text in texts:
+        for ref in EVIDENCE_REF.findall(text):
+            if ref not in known:
+                invented.setdefault(ref)
+    return list(invented)
+
+
+def duplicate_referrals(pending: Mapping[str, ReferralRecord], settled: Mapping[str, ReferralRecord]) -> dict[str, str]:
+    """Pending referrals that repeat an earlier one: same capability on the same trigger evidence.
+
+    Maps each repeat to the referral it repeats. A settled referral (delegated, dismissed, unresolved or skipped) always wins; among
+    pending ones the first in ID order is kept. Repeating a question about the same evidence cannot produce new information,
+    it only spends another routing call and another task.
+    """
+    def key(r: ReferralRecord) -> tuple[str, str]:
+        return r.referral.capability, r.referral.evidence_id
+
+    taken: dict[tuple[str, str], str] = {}
+    for rid, record in sorted(settled.items()):
+        taken.setdefault(key(record), rid)
+    repeats: dict[str, str] = {}
+    for rid, record in sorted(pending.items()):
+        if key(record) in taken:
+            repeats[rid] = taken[key(record)]
+        else:
+            taken[key(record)] = rid
+    return repeats
 
 
 def _supporting_rows(cause: str, evidence: list[Evidence]) -> dict[tuple[str, str], EvidenceRow]:

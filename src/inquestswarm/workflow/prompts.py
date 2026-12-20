@@ -149,6 +149,11 @@ catch: does the claim go beyond its evidence, does it ignore a metric definition
 get_case and trace_order to spot-check an order.
 For each finding give "accept" or "revise" with a concrete reason and the evidence the agent must add. Do not request a
 revision for style, and do not repeat a deterministic problem as your own.
+A finding whose cause is null is an observation, not a claim: it is never sent back for revision. Say in "reason" what it
+does not show and it is recorded as a limitation. In "required_evidence" describe in words which tool or kind of record is
+missing (for example "refund rows from ledger_refund_treatment"). Cite an evidence ID only if it is listed in
+KNOWN_EVIDENCE_JSON; the ID of evidence that does not exist yet cannot be known, and a reply that names an invented ID is
+rejected.
 Final reply: ONLY JSON: {{"verdicts": [{{"finding_id": "<id>", "verdict": "accept" | "revise", "reason": "...",
 "required_evidence": ["..."]}}], "notes": "..."}}
 {CONCISE}"""
@@ -192,10 +197,11 @@ def route_user(referrals: list[dict[str, Any]], findings: list[Finding], tasks_s
 
 
 def critique_user(case_id: str, findings: list[Finding], deterministic: dict[str, list[str]], bridge_summary: str,
-                  final_round: bool) -> str:
+                  final_round: bool, known_evidence: dict[str, str]) -> str:
     return "\n".join([
         f"CASE_ID: {case_id}",
         "BRIDGE_SUMMARY: " + bridge_summary,
+        "KNOWN_EVIDENCE_JSON (the only evidence IDs that exist, with the tool that produced each): " + json.dumps(known_evidence),
         "FINDINGS_JSON: " + json.dumps([_finding_json(f) for f in findings]),
         "DETERMINISTIC_PROBLEMS_JSON: " + json.dumps(deterministic),
         "This is the LAST review round: a finding you send back cannot be revised again." if final_round else

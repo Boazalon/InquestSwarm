@@ -38,7 +38,14 @@ from inquestswarm.workflow import prompts
 from inquestswarm.workflow.answer import assemble_answer, default_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.registry import AgentRegistry
-from inquestswarm.workflow.review import check_finding, coverage_gaps, dismissal_problem, observable_causes
+from inquestswarm.workflow.review import (
+    check_finding,
+    coverage_gaps,
+    dismissal_problem,
+    duplicate_referrals,
+    invented_evidence_refs,
+    observable_causes,
+)
 from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, RunRecord, render_evidence, specialist_validator
 from inquestswarm.workflow.state import (
     Failure,
@@ -375,6 +382,15 @@ class InvestigationWorkflow:
         if not records or state.get("budget_exhausted"):
             return {"pending": []}
         updated: dict[str, ReferralRecord] = {}
+        settled = {k: r for k, r in state["referrals"].items() if r.status != "pending"}
+        for k, original in duplicate_referrals(records, settled).items():
+            # The same capability asked about the same evidence cannot yield anything new: no lookup, no routing call, no task.
+            r = records.pop(k)
+            updated[k] = r.model_copy(update={"status": "skipped", "reason": f"duplicate of {original}: same capability and trigger evidence"})
+            self.emit.emit("referral_duplicate", agent="lead_investigator", referral=k, duplicate_of=original,
+                           capability=r.referral.capability, trigger_evidence=r.referral.evidence_id)
+        if not records:
+            return {"referrals": updated, "pending": []}
         if not after_review and state["referral_waves"] >= self.config.max_referral_waves:
             for k, r in records.items():
                 updated[k] = r.model_copy(update={"status": "skipped", "reason": "referral wave limit reached"})
@@ -512,15 +528,23 @@ class InvestigationWorkflow:
         if to_review:
             bridge_summary = bridge.summary if bridge else "bridge unavailable"
 
-            def validate(out: ReviewerCritique, _known: set[str]) -> None:
+            def validate(out: ReviewerCritique, known: set[str]) -> None:
                 unknown = [v.finding_id for v in out.verdicts if v.finding_id not in det]
                 if unknown:
                     raise ValueError(f"verdicts for unknown findings {unknown}; findings under review: {sorted(det)}")
+                for v in out.verdicts:  # feedback may only name evidence that exists; an analyst cannot fetch an invented ID
+                    invented = invented_evidence_refs([v.reason, *v.required_evidence], known)
+                    if invented:
+                        raise ValueError(
+                            f"verdict for {v.finding_id} names evidence IDs that do not exist: {', '.join(invented)}. Existing IDs: "
+                            f"{', '.join(sorted(known)[:12]) or 'none'}. Never invent an ID: cite an existing one, or describe the "
+                            "missing evidence in words (which tool or kind of record)")
 
             try:
                 out = await self.runtime.run(
                     agent="evidence_reviewer", task_id=task_id, phase="critique", system=prompts.reviewer_system(),
-                    user=prompts.critique_user(case_id, to_review, det, bridge_summary, final_round),
+                    user=prompts.critique_user(case_id, to_review, det, bridge_summary, final_round,
+                                                {i: e.tool for i, e in sorted(all_registry.items())}),
                     schema=ReviewerCritique, record=record, role=reviewer, tool_names=("get_case", "trace_order"),
                     validator=validate, known_ids=set(all_registry))
                 llm = {v.finding_id: v for v in out.verdicts}
@@ -543,7 +567,10 @@ class InvestigationWorkflow:
         for f in to_review:
             problems, opinion = det[f.finding_id], llm.get(f.finding_id)
             wants_revision = opinion is not None and opinion.verdict == "revise"
-            if problems or (wants_revision and not final_round):
+            # An observation (no cause claimed) has nothing to defend: the critique's objection is kept as a reservation
+            # and a limitation, but it never sends the finding around another revision cycle. Only a binding problem does.
+            observation = f.cause is None and not problems
+            if problems or (wants_revision and not final_round and not observation):
                 reasons = problems + ([opinion.reason] if wants_revision and opinion.reason else [])
                 required = list(opinion.required_evidence) if opinion else []
                 verdict = FindingVerdict(finding_id=f.finding_id, version=f.version, verdict="revise",
@@ -560,12 +587,17 @@ class InvestigationWorkflow:
                     self.emit.emit("finding_unresolved", agent="evidence_reviewer", task_id=task_id, finding=f.finding_id,
                                    reason="; ".join(reasons)[:300])
             else:
-                reservation = f" (reservation noted, no revision rounds left: {opinion.reason})" if wants_revision else ""
+                if wants_revision and observation:
+                    kept, note = opinion.reason or "the critique objected without a reason", " (observation without a cause claim; reservation recorded, no revision)"
+                elif wants_revision:
+                    kept, note = "", f" (reservation noted, no revision rounds left: {opinion.reason})"
+                else:
+                    kept, note = "", ""
                 verdict = FindingVerdict(finding_id=f.finding_id, version=f.version, verdict="accept",
-                                         reason="all deterministic checks passed" + reservation,
-                                         llm_reason=opinion.reason if opinion else "")
+                                         reason="all deterministic checks passed" + note,
+                                         llm_reason=opinion.reason if opinion else "", reservation=kept)
                 self.emit.emit("finding_accepted", agent="evidence_reviewer", task_id=task_id, finding=f.finding_id,
-                               version=f.version)
+                               version=f.version, observation_only=observation, reservation=kept[:160])
             verdicts.append(verdict)
 
         gaps = coverage_gaps(current, bridge) if bridge is not None else []
@@ -651,6 +683,10 @@ class InvestigationWorkflow:
         all_failures = state["failures"] + ([lead_failure] if lead_failure else [])
         degraded = bool(all_failures or problems or unresolved)
         limitations = list(report.limitations) + notes
+        for f in current_findings(state["findings"]):  # an observation's reservation is not a cause claim, but it is a limitation
+            verdict = verdict_for(state["reviews"], f)
+            if f.cause is None and not f.withdrawn and verdict is not None and verdict.verdict == "accept" and verdict.reservation:
+                limitations.append(f"{f.finding_id} (observation without a cause claim), reviewer reservation: {verdict.reservation}")
         if unresolved:
             limitations.append("unresolved findings: " + ", ".join(f.finding_id for f in unresolved))
         self.emit.emit("report_ready", agent="lead_investigator", task_id="report", outcome=answer["outcome"],

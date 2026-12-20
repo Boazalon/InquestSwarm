@@ -176,6 +176,7 @@ class FindingVerdict(BaseModel):
     required_evidence: list[str] = Field(default_factory=list)
     deterministic_problems: list[str] = Field(default_factory=list)
     llm_reason: str = ""
+    reservation: str = ""  # the critique's objection to an observation without a cause claim: recorded, never a revision
 
 
 class CoverageGap(BaseModel):

@@ -412,3 +412,96 @@ async def test_a_revision_that_defends_the_same_finding_unchanged_is_blocked(too
     assert [f.version for f in result.findings if f.finding_id == "T2.1"] == [1]  # the repeat was never recorded
     assert any(f.kind == "malformed_output" and f.agent == "finance_analyst" for f in result.failures)
     assert result.status == "degraded" and all(c["amount_cents"] != 296_750 for c in result.answer["causes"])
+
+
+# --- coordination: the failures of the third live run -------------------------------------------------------------
+
+async def referral_state(case_id, records):
+    """Shared state that holds only the given referrals (settled or pending), enough for one routing step."""
+    evidence_id = "EV-617e653c862a"
+    raised = Finding(finding_id="T1.1", version=1, agent="sales_analyst", task_id="T1", cause=None, claim="c",
+                     evidence_ids=[evidence_id])
+    return {"case_id": case_id, "tasks": [], "pending": [], "evidence": {}, "findings": {raised.key: raised},
+            "referrals": {r.referral_id: r for r in records}, "reviews": [], "failures": [], "referral_waves": 0,
+            "budget_exhausted": False}
+
+
+def make_referral(rid, capability="ledger_coverage", evidence="EV-617e653c862a", status="pending"):
+    return ReferralRecord(referral_id=rid, from_agent="sales_analyst", finding_key="T1.1@v1", status=status,
+                          referral=Referral(capability=capability, reason="r", evidence_id=evidence))
+
+
+async def test_a_referral_on_the_same_evidence_and_capability_as_an_earlier_one_is_not_delegated_again(toolbox, fake_provider):
+    state = await referral_state(CASE["S1"], [make_referral("R-T1.1v1", status="delegated"), make_referral("R-T1.1v2")])
+    agents = ScriptedAgents()
+    update, workflow = await route_once(toolbox, fake_provider, agents, state)
+    assert update["referrals"]["R-T1.1v2"].status == "skipped" and not update.get("tasks")
+    assert "R-T1.1v1" in update["referrals"]["R-T1.1v2"].reason and "duplicate" in update["referrals"]["R-T1.1v2"].reason
+    duplicate = next(e for e in workflow.emit.events if e.kind == "referral_duplicate")
+    assert duplicate.detail["referral"] == "R-T1.1v2" and duplicate.detail["duplicate_of"] == "R-T1.1v1"
+    assert agents.count("lead_investigator", "route") == 0  # nothing left to decide: no model call was spent on it
+
+
+async def test_new_capability_or_new_evidence_is_still_delegated_next_to_a_repeat(toolbox, fake_provider):
+    state = await referral_state(CASE["S1"], [
+        make_referral("R1", status="delegated"), make_referral("R2"),  # repeat of R1
+        make_referral("R3", capability="revenue_recognition_timing"),  # same evidence, other capability
+        make_referral("R4", evidence="EV-4a01670d767f")])  # same capability, other evidence
+    update, _ = await route_once(toolbox, fake_provider, ScriptedAgents(), state)
+    assert {k: r.status for k, r in update["referrals"].items() if k != "R1"} == {"R2": "skipped", "R3": "delegated", "R4": "delegated"}
+    assert len(update["tasks"]) == 2
+
+
+async def test_a_reviewer_that_invents_evidence_ids_is_sent_back_and_the_ids_never_reach_an_analyst(toolbox, fake_provider):
+    agents = ScriptedAgents(reviewer_invents=True, no_referrals=True)
+    result, _, provider, _ = await investigate(toolbox, fake_provider, "S1", agents)
+    critiques = [b["messages"][1]["content"] for b in provider.bodies if b["messages"][0]["content"].startswith("[agent=evidence_reviewer")]
+    assert critiques and all("KNOWN_EVIDENCE_JSON" in text for text in critiques)  # the reviewer is shown the IDs that exist
+    rejected = [e for e in kinds(result, "output_invalid") if e.agent == "evidence_reviewer"]
+    assert rejected and "EV-REFUND-001" in rejected[0].detail["problem"] and "do not exist" in rejected[0].detail["problem"]
+    texts = [t.feedback or "" for t in result.tasks] + [v.reason + " ".join(v.required_evidence) for r in result.reviews for v in r.verdicts]
+    assert not any("EV-REFUND-001" in text for text in texts)
+    assert judged(result, "S1").passed
+
+
+async def test_a_reviewer_that_keeps_inventing_ids_loses_its_critique_and_only_the_deterministic_checks_decide(toolbox, fake_provider):
+    agents = ScriptedAgents(reviewer_invents=True, reviewer_invents_stubborn=True, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    assert result.reviews[0].llm_critique == "failed"
+    assert any(f.kind == "malformed_output" and f.agent == "evidence_reviewer" for f in result.failures)
+    assert not [t for t in result.tasks if t.origin == "revision"]  # nothing invented ever became a revision request
+    assert result.status == "degraded" and judged(result, "S1").passed
+
+
+async def test_a_finding_without_a_cause_is_accepted_with_the_reviewers_reservation_instead_of_a_revision(toolbox, fake_provider):
+    agents = ScriptedAgents(reviewer_objects={"T1.1"}, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S1", agents)
+    verdict = next(v for r in result.reviews for v in r.verdicts if v.finding_id == "T1.1")
+    assert verdict.verdict == "accept" and "beyond the evidence" in verdict.reservation
+    assert not [t for t in result.tasks if t.origin == "revision"] and result.revision_rounds == 0
+    assert [f.version for f in result.findings if f.finding_id == "T1.1"] == [1]
+    assert any("T1.1" in text and "beyond the evidence" in text for text in result.limitations)  # the limitation is kept
+    accepted = next(e for e in kinds(result, "finding_accepted") if e.detail["finding"] == "T1.1")
+    assert accepted.detail["observation_only"] is True and "beyond the evidence" in accepted.detail["reservation"]
+    assert judged(result, "S1").passed
+
+
+async def test_a_cause_claim_with_the_same_objection_is_still_revised(toolbox, fake_provider):
+    """The relief is only for observations: a claim that goes beyond its evidence keeps its feedback-driven revision."""
+    agents = ScriptedAgents(reviewer_objects={"T1.1", "T2.1"}, no_referrals=True)
+    result, *_ = await investigate(toolbox, fake_provider, "S2", agents)
+    revised = [t.prior_finding_key for t in result.tasks if t.origin == "revision"]
+    assert revised == ["T2.1@v1"] and [f.version for f in result.findings if f.finding_id == "T2.1"] == [1, 2]
+    assert judged(result, "S2").passed
+
+
+async def test_the_pattern_of_the_third_live_run_now_ends_with_an_answer_inside_the_same_budget_of_30(toolbox, fake_provider):
+    """Run 3: a sales observation without a cause, a self-referral, invented evidence IDs and a repeated referral used
+    all 30 calls and ended without a conclusion. The same behaviours, scripted, must now finish within 30 calls."""
+    agents = ScriptedAgents(sales_capability="sales_refunds", reviewer_invents=True)
+    result, _, _, budget = await investigate(toolbox, fake_provider, "S1", agents, limit=30)
+    assert result.status != "budget_exhausted" and result.answer is not None and budget.used < 30
+    delegated = [(e.detail["capability"], e.detail["trigger_evidence"]) for e in kinds(result, "delegation") if e.detail.get("referral")]
+    assert len(delegated) == len(set(delegated)), "the same capability was delegated twice on the same evidence"
+    assert kinds(result, "referral_duplicate")
+    assert judged(result, "S1").passed, judged(result, "S1").failures

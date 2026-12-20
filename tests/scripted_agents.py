@@ -62,12 +62,16 @@ class ScriptedAgents:
                  finance_tries: str | None = None, first_report_wrong: bool = False, dismiss_referrals: bool = False,
                  route_to: str | None = None, sales_capability: str | None = None, no_referrals: bool = False,
                  dismiss_covered_by: str | None = None, sales_overclaims: str | None = None, sales_stubborn: bool = False,
-                 finance_withdraws: bool = False, finance_repeats: bool = False) -> None:
+                 finance_withdraws: bool = False, finance_repeats: bool = False, reviewer_invents: bool = False,
+                 reviewer_invents_stubborn: bool = False) -> None:
         # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
         # sales_overclaims: sales asserts this cause although its tools cannot show it (until told otherwise, unless stubborn)
         self.sales_capability = sales_capability or ("unregistered_capability" if no_referrals else None)
         self.dismiss_covered_by, self.sales_overclaims, self.sales_stubborn = dismiss_covered_by, sales_overclaims, sales_stubborn
         self.finance_withdraws, self.finance_repeats = finance_withdraws, finance_repeats
+        # reviewer_invents: the reviewer sends every finding back and asks for evidence IDs that do not exist (run 3);
+        # told so, it objects only in words to findings without a cause, unless it is stubborn and repeats the IDs
+        self.reviewer_invents, self.reviewer_invents_stubborn = reviewer_invents, reviewer_invents_stubborn
         self.latency_s, self.plan_override, self.bad_plan = latency_s, plan, bad_plan
         self.finance_delta, self.finance_always_wrong = finance_delta, finance_always_wrong
         self.reviewer_objects, self.finance_tries = set(reviewer_objects or ()), finance_tries
@@ -135,8 +139,19 @@ class ScriptedAgents:
     # --- reviewer -----------------------------------------------------------------------------------
 
     def _critique(self, body, role):
-        ids = {f["finding_id"] for f in block(user_text(body), "FINDINGS_JSON")}
+        findings = block(user_text(body), "FINDINGS_JSON")
+        ids = {f["finding_id"] for f in findings}
         verdicts = []
+        if self.reviewer_invents:
+            told_off = any("Your reply was invalid" in (m.get("content") or "") for m in body["messages"] if m["role"] == "user")
+            for f in findings:
+                if not told_off or self.reviewer_invents_stubborn:
+                    verdicts.append({"finding_id": f["finding_id"], "verdict": "revise", "reason": "no refund evidence shown",
+                                     "required_evidence": ["EV-REFUND-001"]})
+                elif f["cause"] is None:
+                    verdicts.append({"finding_id": f["finding_id"], "verdict": "revise", "reason": "no refund evidence shown",
+                                     "required_evidence": ["refund records from the ledger"]})
+            return say_json({"verdicts": verdicts, "notes": "scripted critique"})
         with self._lock:
             for fid in sorted(ids & self.reviewer_objects):
                 self.reviewer_objects.discard(fid)  # object once

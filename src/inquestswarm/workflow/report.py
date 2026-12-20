@@ -46,12 +46,15 @@ def format_event(e: TraceEvent) -> str | None:
         "referral_lookup": f"registry lookup '{d.get('capability')}' -> {d.get('candidates') or 'no agent'}",
         "referral_unresolved": f"referral {d.get('referral')} UNRESOLVED: no agent has '{d.get('capability')}'",
         "referral_dismissed": f"referral {d.get('referral')} dismissed: {d.get('reason')}",
+        "referral_duplicate": f"referral {d.get('referral')} NOT repeated: {d.get('duplicate_of')} already asked '{d.get('capability')}' "
+                              f"about {d.get('trigger_evidence')}",
         "referral_skipped": f"referral {d.get('referral')} skipped ({d.get('reason')})",
         "route_fallback": f"ROUTE FALLBACK: {d.get('reason')}",
         "dismissal_overruled": f"dismissal of {d.get('referral')} OVERRULED, delegating instead: {d.get('why')}",
         "finding_withdrawn": f"{d.get('finding')} v{d.get('version')} WITHDRAWN: {d.get('reason')}",
         "controlled_flaw": f"CONTROLLED FLAW injected into {d.get('finding')}: {d.get('note')}",
-        "finding_accepted": f"accepted {d.get('finding')} v{d.get('version')}",
+        "finding_accepted": (f"accepted {d.get('finding')} v{d.get('version')}"
+                             + (f" as an observation, reservation: {d.get('reservation')}" if d.get("reservation") else "")),
         "revision_requested": (f"REVISE {d.get('finding')} v{d.get('version')} -> {d.get('to')}"
                                f"{' [controlled flaw]' if d.get('controlled_flaw') else ''}: {d.get('feedback')}"),
         "finding_unresolved": f"{d.get('finding')} unresolved after the revision limit: {d.get('reason')}",

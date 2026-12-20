@@ -43,6 +43,7 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | OpenRouter model reachability | — | historical live evidence: `docs/evidence/openrouter-smoke-test.md` |
 | First live investigation run (task passed, status degraded, 19 calls, 31,716 tokens, 69.1 s) | Student ran it | historical live evidence: `docs/evidence/live-run-20261220-171439-f2a7.md` |
 | Second live run (budget of 30 calls exhausted, no conclusion; the guard worked as designed, but it was not the controlled low-budget test of R10) | Student ran it | historical live evidence: `docs/evidence/live-run-20261220-172613-9e4f.md` |
+| Third live run (budget of 30 calls exhausted, no conclusion; truncation gone, the calls went to repeated referrals, invented evidence IDs in reviewer feedback and revision cycles on findings without a cause) | Student ran it | historical live evidence: `docs/evidence/live-run-20261220-174922-f5e3.md` |
 
 ## Interpretations (approved 2026-12-20)
 
