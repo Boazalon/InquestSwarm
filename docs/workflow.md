@@ -59,7 +59,9 @@ Prompts carry a summary and at most 8 sample rows per evidence, never full table
 
 1. A specialist's finding may carry `referral{capability, reason, evidence_id}`.
 2. `route_referrals` looks the capability up in the registry (`referral_lookup` event with the candidates), then asks the Lead
-   to delegate to a resolved candidate (with a question naming the triggering evidence) or to dismiss it with a reason.
+   to delegate to a resolved candidate (with a question naming the triggering evidence) or to dismiss it. A dismissal must name
+   (`covered_by`) a finding the reviewer has **accepted** whose cause answers the same capability; otherwise the system overrules it
+   (`dismissal_overruled` event) and delegates to the first resolved candidate. A finding is a claim until it is reviewed.
 3. The delegated task starts after the finding exists (`delegation` event carries `referral` and `trigger_evidence`).
 4. The reviewer also raises referrals: when the independent bridge attributes records to an observation that no finding
    claims, a coverage gap becomes a referral from `evidence_reviewer` (origin `coverage`).
@@ -71,7 +73,10 @@ An unknown capability is recorded as `unresolved` and stays visible. Referral wa
 
 The reviewer first runs `check_finding` (evidence exists; evidence rows of the right kind; the claimed amount equals the signed
 row sum; the bridge attributes exactly the same records to that kind), then an LLM critique. A deterministic problem is binding;
-the LLM can add a `revise`. A `revise` returns to the **same analyst** with the feedback; at most 2 rounds. In the last round a
+the LLM can add a `revise`. A `revise` returns to the **same analyst** with the feedback; at most 2 rounds. In a revision the analyst
+may correct the finding with new evidence, turn it into `cause = null` plus a referral, or **withdraw** it (`withdrawn`: a new version that
+claims nothing, event `finding_withdrawn`, never reviewed again; the bridge gap it leaves re-opens through the normal coverage referral).
+If the rejection rested on a deterministic check, repeating the finding unchanged (same cause, amount, evidence) is refused at validation. In the last round a
 finding with no deterministic problem is accepted with the reviewer's reservation recorded; a finding that still fails is
 `unresolved` and left out of the answer (reported as a limitation, status `degraded`).
 
@@ -97,19 +102,26 @@ Verification problems that remain are listed in the report and the status is `de
 | `BudgetExhausted` | any node stops, flags the run; status `budget_exhausted`, no conclusion, no further request |
 | lead cannot plan | `plan_fallback`: analysts of the two reported sources |
 
-## Structured-output reliability (after the first live run)
+## Structured-output reliability (after the live runs)
 
-The first live run (`docs/evidence/live-run-20261220-171439-f2a7.md`) had 4 of 19 final replies that were not valid JSON, three of them
-ending inside a string, which is what a cut-off reply looks like. The cause was **not** established, because `finish_reason` was not logged.
-Changes, kept to the minimum that the evidence supports:
+**Run 1** (`docs/evidence/live-run-20261220-171439-f2a7.md`): 4 of 19 final replies were not valid JSON, `finish_reason` was not logged, the cause stayed
+open. Change: every call logs `finish_reason` and the prompt/completion/reasoning split; an invalid reply logs the same plus its length and last 160 characters;
+a reply cut off by the limit is retried once with a doubled limit (capped at 2,048) and without replaying the broken text.
 
-1. **Measurement.** Every successful model call logs `finish_reason`, prompt, completion and reasoning tokens; an invalid reply logs
-   `output_invalid` with the same fields plus the reply length and its last 160 characters. The next live run settles the cause.
-2. **A reply with `finish_reason=length` is retried differently.** The output limit is doubled for the retry (700 to 1,400, never above
-   2,048), the broken text is not fed back, and the model is asked for a shorter complete JSON. Other invalid replies are repaired as before at the
-   same limit. The bound on repairs (1) and the budget accounting are unchanged, and a run without truncation costs nothing extra.
-3. **Not changed:** the model, the prompts, the number of repairs and the base limit. Raising the base limit or asking the provider
-   for JSON mode or lower reasoning effort are possible later steps, each needs live evidence that it helps.
+**Run 2** (`docs/evidence/live-run-20261220-172613-9e4f.md`) settled the cause of the truncation: in all four cut-off replies 493 to 697 of the 700 completion tokens
+were hidden reasoning. It also showed three failures that no output limit fixes. Changes, each answering one observed failure:
+
+| Observed in run 2 | Change |
+|---|---|
+| Reasoning used up the 700-token limit | initial allowance **1,400** tokens (`WorkflowConfig.max_tokens`); retry after `length` doubles it, capped at 2,048; every attempt is still counted in the budget (run budget unchanged) |
+| Long, chatty replies | every system prompt carries one `CONCISE` instruction (at most 4 findings, strings at most 30 words, no commentary, think briefly) |
+| Sales asserted `scope_filter`, which no Sales tool can show, and repeated it after feedback | a role may claim only causes whose rows one of its tools can produce (`observable_causes`, derived from `TOOL_OBSERVATIONS`, which a test checks against the real tools). The prompt lists only those causes; the validator rejects any other with three ways out: abstain (`cause` null), refer, withdraw |
+| A revision defended the same claim | a revision may withdraw (`withdrawn`); after a binding (deterministic) rejection an unchanged repeat is refused |
+| The Lead dismissed a referral because of an unreviewed finding | dismissal needs an accepted finding of the same capability (`dismissal_problem`); otherwise it is overruled and delegated |
+| `Input should be a valid string` failed a task | schema feedback names the field (positions count from 1), what was sent (`got null`), and the evidence IDs the agent has seen; unknown evidence IDs are reported per field (`evidence_ids` or `referral.evidence_id`) |
+
+Not changed: the model, the architecture, the run budget (the CLI default stays 60, the live runs used 30), `max_repairs` (1). Not shown by any run yet:
+that these changes make a *real* model succeed; they are verified offline against controlled responses that reproduce each failure.
 
 ## Usage and elapsed time
 
@@ -132,7 +144,13 @@ model contains `expected`, `scenario` or the scenario ID.
 | Five agents with distinct prompts and allowlists | `test_five_agents_each_act_with_their_own_tools_and_prompt` |
 | Models select tools and arguments | `test_agents_select_mcp_tools_and_arguments_themselves` |
 | Concurrent tasks with start/end times, wall time below the sum | `test_independent_investigations_run_concurrently_with_timing_evidence` |
-| Delegation follows a finding; coverage-gap delegation; dismissal; unresolved capability | four tests in `test_workflow_e2e.py` |
+| Delegation follows a finding; coverage-gap delegation; unresolved capability | three tests in `test_workflow_e2e.py` |
+| An unverified dismissal is overruled; a dismissal citing an accepted finding of the same capability is honoured | three tests in `test_workflow_e2e.py` (`route_once`) and `test_a_dismissal_needs_an_accepted_finding_...` |
+| A claim no tool of the role can support is rejected before review; a stubborn one never reaches the findings | two tests in `test_workflow_e2e.py`, `test_a_cause_outside_the_roles_capabilities_...` |
+| A revision can withdraw; a binding repeat is blocked; a qualitative objection may be answered unchanged | `test_a_revision_can_withdraw_...`, `test_a_revision_that_defends_...`, validator unit tests |
+| Output allowance 1,400 for every request; retry capped at 2,048 | `test_the_default_output_allowance_...`, `test_the_default_retry_...` |
+| Schema errors name the field, the value sent and the valid evidence IDs | three tests in `test_workflow_runtime.py` |
+| `TOOL_OBSERVATIONS` matches what every tool returns in all six scenarios | `test_declared_tool_observations_cover_what_every_tool_returns` |
 | Revision after a wrong amount, after a qualitative objection, bounded, controlled flaw labelled | five tests in `test_workflow_e2e.py` |
 | Tool failure and denial degrade the run and are logged with the run ID | `test_a_failing_tool_...`, `test_a_denied_tool_...` |
 | Budget exhaustion at any point stops cleanly (11 limits swept) | `test_exhaustion_at_any_point_of_the_run_ends_cleanly` |
@@ -145,8 +163,9 @@ because `route`, `review` and `report` check the same flag.
 
 ## Not verified / open
 
-- Behaviour of a real model (tool choice, JSON discipline, whether the Lead dismisses redundant referrals). The scripted
-  Lead delegates every referral, so a scripted run repeats a Finance task that a real Lead would probably dismiss.
+- Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
+  with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
+- Whether the reliability changes above reduce degraded and budget-exhausted live runs. That needs a third live run, not a test.
 - Langfuse tracing, Datadog logs, metrics and monitor (R8, R12), the CrewAI comparison (R13), the video and submission.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.

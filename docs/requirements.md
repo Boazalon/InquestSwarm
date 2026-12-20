@@ -41,6 +41,8 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | Datadog access through the GitHub Student Developer Pack (eligibility, activation, site/region) | Student | open |
 | Langfuse Cloud free account | Student | open |
 | OpenRouter model reachability | — | historical live evidence: `docs/evidence/openrouter-smoke-test.md` |
+| First live investigation run (task passed, status degraded, 19 calls, 31,716 tokens, 69.1 s) | Student ran it | historical live evidence: `docs/evidence/live-run-20261220-171439-f2a7.md` |
+| Second live run (budget of 30 calls exhausted, no conclusion; the guard worked as designed, but it was not the controlled low-budget test of R10) | Student ran it | historical live evidence: `docs/evidence/live-run-20261220-172613-9e4f.md` |
 
 ## Interpretations (approved 2026-12-20)
 
@@ -70,5 +72,6 @@ Introduced with the MCP server (the student asked that evidence support the actu
 
 Introduced with the workflow (not yet approved by the student, see `docs/workflow.md`, "Interpretations to approve"):
 
-6. **CLI name and place.** `python -m inquestswarm.evaluation`; it lives in `evaluation/` because only that package may read the expected answers.
+6. **CLI name and place.** the console script `inquestswarm` (also `python -m inquestswarm.evaluation`); it lives in `evaluation/` because only that package may read the expected answers.
 7. **Findings without a cause**, **last-round reviewer reservation** and **Lead selects, code computes amounts** (see `docs/workflow.md`).
+8. **Role capabilities and dismissal** (introduced after the second live run, see `docs/workflow.md`): a specialist may claim only causes that one of its own tools can show, and the Lead may dismiss a referral only on the strength of a finding the reviewer has accepted. Both are enforced by code, not only by prompts.
