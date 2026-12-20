@@ -191,7 +191,7 @@ the monitor page in the **Alert** state with its query visible.
 - Logs are sent after the run; a very long run keeps its records in memory until then (a 30-call run is about 100 records).
 - Student-offer terms may change; check the program page when you sign up.
 
-## Interpretations to approve
+## Interpretations (approved by the student on 2026-12-20)
 
 1. Datadog is **on whenever `DD_API_KEY` and `DD_SITE` are set** (as Langfuse is), off otherwise or with `--no-datadog`.
 2. Direct HTTP API instead of the Datadog Agent; batch delivery at the end of each run; the MCP server log is not shipped.
