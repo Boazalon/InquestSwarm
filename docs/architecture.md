@@ -97,7 +97,10 @@ Parallel branches write only through LangGraph reducers. Prompts receive summari
   It is therefore safe for asyncio tasks, LangGraph's thread pool for parallel sync nodes, and CrewAI worker threads.
 - CrewAI uses a custom `BaseLLM` adapter that forwards every call to the same gateway.
 - This routing is verified offline with a fake HTTP transport and blocked network
-  (see `tests/feasibility/`). It is not assumed.
+  (see `tests/feasibility/` and `docs/evidence/framework-budget-feasibility.md`). It is not assumed.
+- CrewAI-specific settings required by that evidence: `max_retry_limit=0` on agents,
+  `CREWAI_DISABLE_TELEMETRY=true`, `CREWAI_TRACING_ENABLED=false` and `CREWAI_DISABLE_VERSION_CHECK=true`.
+  The gateway raises `ModelCallFailed` unchained, so CrewAI's rate-limit wrapper does not retry it.
 
 ## 10. MCP
 

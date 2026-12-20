@@ -7,6 +7,7 @@ the gateway is detected instead of silently going out.
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import socket
@@ -20,6 +21,7 @@ import pytest
 # Must be set before crewai is imported anywhere.
 os.environ["CREWAI_DISABLE_TELEMETRY"] = "true"
 os.environ["CREWAI_TRACING_ENABLED"] = "false"
+os.environ["CREWAI_DISABLE_VERSION_CHECK"] = "true"  # otherwise CrewAI contacts pypi.org
 os.environ["OTEL_SDK_DISABLED"] = "true"
 
 FAKE_KEY = "fake-key-for-offline-tests"
@@ -76,7 +78,11 @@ class FakeProvider:
         return httpx.Client(transport=httpx.MockTransport(self._handle))
 
     def async_client(self) -> httpx.AsyncClient:
-        return httpx.AsyncClient(transport=httpx.MockTransport(self._handle))
+        # Run the (possibly sleeping) responder off the event loop, like real network I/O.
+        async def handle(request: httpx.Request) -> httpx.Response:
+            return await asyncio.to_thread(self._handle, request)
+
+        return httpx.AsyncClient(transport=httpx.MockTransport(handle))
 
 
 @pytest.fixture

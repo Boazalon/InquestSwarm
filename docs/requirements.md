@@ -18,11 +18,11 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | R6 | Real MCP server and client, discovery and tool selection | `list_tools` result and model-selected tool call recorded in the logs | open | — |
 | R7 | Objective task success checks | Deterministic scorer: cause set, amount tolerance and evidence-ID validity. `no_discrepancy` and `insufficient_evidence` checked separately | open | — |
 | R8 | Langfuse tracing | Trace per run with the same `run_id` as the CLI and logs | open | — |
-| R9 | Shared model-call allowance including retries | Every attempt reserves budget. Concurrency-safe. Verified in both frameworks | open | — |
+| R9 | Shared model-call allowance including retries | Every attempt reserves budget. Concurrency-safe. Verified in both frameworks | tested (offline, mocked) | `docs/evidence/framework-budget-feasibility.md` |
 | R10 | Controlled low-budget test | Run stops with `BudgetExhausted` and a clear report | open | — |
 | R11 | Controlled tool-failure test | `INQUEST_FAULT` makes a tool fail. The run degrades gracefully and the failure is logged | open | — |
 | R12 | Datadog logs, metrics, dashboard and triggered monitor | Logs and metrics received, a dashboard exists, a monitor is triggered by R10 or R11. No `run_id` metric tags | open | — |
-| R13 | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | open | — |
+| R13 | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | open (feasibility only) | Budget routing and finding-driven handoff spike: `docs/evidence/framework-budget-feasibility.md` |
 | R14 | Video per checklist | Recording covers every checklist item | open | — |
 | R15 | Submission package | ZIP per p. 11 contains no secrets | open | — |
 
