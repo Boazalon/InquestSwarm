@@ -9,16 +9,28 @@ from pathlib import Path
 import pytest
 
 from inquestswarm.evaluation.scorer import (
-    CHECK_NAMES, ExpectedCase, InvestigationAnswer, Outcome, load_expected, score)
+    CHECK_NAMES, SUPPORTING_OBSERVATIONS, Cause, EvidenceFact, ExpectedCase, InvestigationAnswer, Outcome,
+    load_expected, score)
 
 EXPECTED_PATH = Path(__file__).resolve().parent.parent / "eval" / "expected.json"
 CASES = load_expected(EXPECTED_PATH)
 
 
-def perfect(case: ExpectedCase) -> tuple[dict, dict[str, list[str]]]:
+def rows_for(cause: str, order_ids: list[str], total: int, observation: str | None = None) -> list[dict]:
+    """One row per order whose signed amounts add up to ``total`` (the first order takes the remainder)."""
+    obs = observation or sorted(SUPPORTING_OBSERVATIONS[Cause(cause)])[0]
+    share = total // len(order_ids)
+    amounts = [share] * len(order_ids)
+    amounts[0] += total - share * len(order_ids)
+    return [{"observation": obs, "record_id": o, "order_id": o, "amount_cents": a} for o, a in zip(order_ids, amounts)]
+
+
+def perfect(case: ExpectedCase) -> tuple[dict, dict[str, EvidenceFact]]:
     """A fully correct answer plus the evidence registry that backs it."""
-    evidence = {f"EV-{c.cause.value}": list(c.order_ids) for c in case.causes}
-    evidence["EV-gap"] = []  # comparison of the two reported figures (no order-level rows)
+    evidence = {f"EV-{c.cause.value}": EvidenceFact(rows=rows_for(c.cause.value, c.order_ids, c.amount_cents))
+                for c in case.causes}
+    # The case brief establishes the gap; the bridge computes the residual.
+    evidence["EV-gap"] = EvidenceFact(gap_cents=case.gap_cents, residual_cents=case.unexplained_cents)
     answer = {
         "outcome": case.outcome.value,
         "gap_cents": case.gap_cents,
@@ -150,7 +162,7 @@ def test_correct_abstention_is_accepted_without_explaining_the_gap():
 def test_inventing_a_cause_instead_of_abstaining_is_rejected():
     answer, evidence = perfect(CASES["S6"])
     gap = CASES["S6"].gap_cents
-    evidence["EV-made-up"] = ["ORD-202511-0001"]
+    evidence["EV-made-up"] = EvidenceFact(rows=rows_for("timing_cutoff", ["ORD-202511-0001"], gap))
     answer.update(outcome="explained", unexplained_cents=0,
                   causes=[{"cause": "timing_cutoff", "amount_cents": gap, "evidence_ids": ["EV-made-up"]}])
     result = score(answer, CASES["S6"], evidence)
@@ -201,23 +213,91 @@ def test_claim_without_evidence_is_rejected():
 
 def test_evidence_that_covers_only_some_records_does_not_support_the_amount():
     answer, evidence = perfect(CASES["S1"])
-    evidence["EV-timing_cutoff"] = evidence["EV-timing_cutoff"][:1]
+    evidence["EV-timing_cutoff"].rows = evidence["EV-timing_cutoff"].rows[:1]
     result = score(answer, CASES["S1"], evidence)
     assert failed_checks(result) == {"no_unsupported_claims"}
 
 
 def test_evidence_about_unrelated_records_does_not_support_the_claim():
     answer, evidence = perfect(CASES["S1"])
-    evidence["EV-timing_cutoff"] = ["ORD-202501-0001"]
+    evidence["EV-timing_cutoff"] = EvidenceFact(rows=rows_for(
+        "timing_cutoff", ["ORD-202501-0001"], CASES["S1"].causes[0].amount_cents))
     assert failed_checks(score(answer, CASES["S1"], evidence)) == {"no_unsupported_claims"}
 
 
 def test_two_pieces_of_evidence_can_jointly_cover_the_records():
     answer, evidence = perfect(CASES["S1"])
-    ids = evidence["EV-timing_cutoff"]
-    evidence["EV-a"], evidence["EV-b"] = ids[:2], ids[2:]
+    rows = evidence["EV-timing_cutoff"].rows
+    evidence["EV-a"], evidence["EV-b"] = EvidenceFact(rows=rows[:2]), EvidenceFact(rows=rows[2:])
     answer["causes"][0]["evidence_ids"] = ["EV-a", "EV-b"]
     assert score(answer, CASES["S1"], evidence).passed
+
+
+# --- evidence must support the claim, not merely mention the order --------------------------------
+
+def test_evidence_that_only_shows_the_orders_exist_does_not_support_the_claim():
+    answer, evidence = perfect(CASES["S1"])
+    case = CASES["S1"].causes[0]
+    evidence["EV-timing_cutoff"] = EvidenceFact(rows=rows_for("timing_cutoff", case.order_ids, case.amount_cents,
+                                                              observation="order_record"))
+    result = score(answer, CASES["S1"], evidence)
+    assert failed_checks(result) == {"no_unsupported_claims"}
+    assert any("no row that can show it" in f for f in result.failures)
+
+
+def test_evidence_of_a_different_kind_does_not_support_the_claimed_cause():
+    answer, evidence = perfect(CASES["S1"])
+    case = CASES["S1"].causes[0]
+    evidence["EV-timing_cutoff"] = EvidenceFact(rows=rows_for("timing_cutoff", case.order_ids, case.amount_cents,
+                                                              observation="duplicate_rows"))
+    assert failed_checks(score(answer, CASES["S1"], evidence)) == {"no_unsupported_claims"}
+
+
+def test_claim_amount_must_match_what_the_evidence_adds_up_to():
+    answer, evidence = perfect(CASES["S1"])
+    case = CASES["S1"].causes[0]
+    evidence["EV-timing_cutoff"] = EvidenceFact(rows=rows_for("timing_cutoff", case.order_ids, case.amount_cents - 500))
+    result = score(answer, CASES["S1"], evidence)
+    assert failed_checks(result) == {"no_unsupported_claims"}
+    assert any("adds up to" in f for f in result.failures)
+
+
+def test_rows_without_amounts_cannot_support_an_amount():
+    answer, evidence = perfect(CASES["S1"])
+    for row in evidence["EV-timing_cutoff"].rows:
+        row.amount_cents = None
+    assert failed_checks(score(answer, CASES["S1"], evidence)) == {"no_unsupported_claims"}
+
+
+def test_citing_the_same_evidence_twice_does_not_double_the_support():
+    answer, evidence = perfect(CASES["S1"])
+    answer["causes"][0]["evidence_ids"] = ["EV-timing_cutoff", "EV-timing_cutoff"]
+    assert score(answer, CASES["S1"], evidence).passed
+
+
+def test_overlapping_evidence_covering_the_same_records_is_counted_once():
+    answer, evidence = perfect(CASES["S1"])
+    evidence["EV-bridge"] = EvidenceFact(rows=list(evidence["EV-timing_cutoff"].rows), gap_cents=CASES["S1"].gap_cents)
+    answer["causes"][0]["evidence_ids"] = ["EV-timing_cutoff", "EV-bridge"]
+    assert score(answer, CASES["S1"], evidence).passed
+
+
+def test_gap_must_be_established_by_cited_evidence():
+    answer, evidence = perfect(CASES["S1"])
+    evidence["EV-gap"] = EvidenceFact(gap_cents=CASES["S1"].gap_cents + 1)
+    assert failed_checks(score(answer, CASES["S1"], evidence)) == {"no_unsupported_claims"}
+
+
+def test_claimed_residual_must_be_computed_by_cited_evidence():
+    answer, evidence = perfect(CASES["S6"])
+    evidence["EV-gap"] = EvidenceFact(gap_cents=CASES["S6"].gap_cents, residual_cents=0)
+    assert failed_checks(score(answer, CASES["S6"], evidence)) == {"no_unsupported_claims"}
+
+
+def test_registry_accepts_the_dict_form_of_tool_evidence():
+    answer, evidence = perfect(CASES["S4"])
+    as_dicts = {k: {**v.model_dump(), "tool": "x", "summary": "extra fields are ignored"} for k, v in evidence.items()}
+    assert score(answer, CASES["S4"], as_dicts).passed
 
 
 # --- malformed model output --------------------------------------------------------------------

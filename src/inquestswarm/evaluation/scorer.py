@@ -9,7 +9,13 @@ An investigation answer passes only if all five checks pass:
 ``evidence_refs``        every cited evidence id exists in the run's evidence registry, and every
                          claim (or, for abstentions, the answer itself) cites at least one.
 ``no_unsupported_claims`` no invented cause, no cause claimed twice (double counting), and the cited
-                         evidence covers every record that makes up the claimed amount.
+                         evidence actually supports each claim (see below).
+
+Support is more than "the order exists". For a claimed cause, the cited evidence must contain rows of an
+observation that can show that cause (``SUPPORTING_OBSERVATIONS``), those rows must cover every order that
+makes up the expected amount, and their signed amounts, counted once per record, must add up to the claimed
+amount. The claimed gap must be backed by cited evidence that established that gap, and a claimed unexplained
+residual by a cited bridge that computed it. Evidence about an order that merely exists proves nothing.
 
 Correct abstention is a success: for ``insufficient_evidence`` the expected unexplained residual is
 part of the ground truth, so an answer is never required to explain a gap the data cannot explain.
@@ -20,7 +26,7 @@ The scorer is the only consumer of eval/expected.json. Agents and MCP tools must
 from __future__ import annotations
 
 import json
-from collections.abc import Collection, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
@@ -116,8 +122,48 @@ class ScoreResult:
         return out + [f"{name}: {p}" for name, c in self.checks.items() for p in c.problems]
 
 
-# Evidence registry of one run: evidence id -> ids of the orders its rows relate to.
-EvidenceRegistry = Mapping[str, Collection[str]]
+# --- the evidence a run collected ---------------------------------------------------------------
+
+# Which observations can show which cause. Observations are facts about records reported by the
+# tools; mapping them to a cause is the investigator's inference, checked here.
+SUPPORTING_OBSERVATIONS: dict[Cause, frozenset[str]] = {
+    Cause.TIMING_CUTOFF: frozenset({"recognition_shift"}),
+    Cause.REFUND_NETTING: frozenset({"refund_not_netted"}),
+    Cause.SCOPE_FILTER: frozenset({"not_in_ledger"}),
+    Cause.DUPLICATE_LOAD: frozenset({"duplicate_rows"}),
+    Cause.FX_CONVERSION: frozenset({"fx_difference"}),
+}
+
+
+class EvidenceRowFact(BaseModel):
+    model_config = ConfigDict(extra="ignore")  # tool evidence carries more fields than the scorer needs
+    observation: str
+    record_id: str
+    order_id: str | None = None
+    amount_cents: StrictInt | None = None
+
+
+class EvidenceFact(BaseModel):
+    """The part of a tool's ``Evidence`` the scorer reads (same field names, extras ignored)."""
+
+    model_config = ConfigDict(extra="ignore")
+    rows: list[EvidenceRowFact] = Field(default_factory=list)
+    gap_cents: StrictInt | None = None
+    residual_cents: StrictInt | None = None
+
+
+# Evidence registry of one run: evidence id -> EvidenceFact, a pydantic model with those fields, or a dict.
+EvidenceRegistry = Mapping[str, Any]
+
+
+def _facts(evidence: EvidenceRegistry) -> dict[str, EvidenceFact]:
+    def convert(value: Any) -> EvidenceFact:
+        if isinstance(value, EvidenceFact):
+            return value
+        # Another pydantic model (the tools' Evidence) is read through its dict form; no import needed.
+        return EvidenceFact.model_validate(value.model_dump() if isinstance(value, BaseModel) else value)
+
+    return {k: convert(v) for k, v in evidence.items()}
 
 
 def score(raw_answer: Any, expected: ExpectedCase, evidence: EvidenceRegistry) -> ScoreResult:
@@ -136,6 +182,7 @@ def score(raw_answer: Any, expected: ExpectedCase, evidence: EvidenceRegistry) -
 
     checks = {name: CheckResult() for name in CHECK_NAMES}
     tol = expected.tolerance_cents
+    evidence = _facts(evidence)
 
     def close(actual: int, wanted: int) -> bool:
         return abs(actual - wanted) <= tol
@@ -176,23 +223,41 @@ def score(raw_answer: Any, expected: ExpectedCase, evidence: EvidenceRegistry) -
     if not answer.causes and not answer.evidence_ids:
         checks["evidence_refs"].fail(f"{answer.outcome.value} answer cites no evidence")
 
-    # unsupported claims: invented, double counted, or not backed by the underlying records
+    # unsupported claims: invented, double counted, or not backed by the cited evidence
+    check = checks["no_unsupported_claims"]
     seen: set[Cause] = set()
     expected_by_cause = {c.cause: c for c in expected.causes}
     for claim in answer.causes:
         if claim.cause in seen:
-            checks["no_unsupported_claims"].fail(f"{claim.cause.value} claimed more than once (double counting)")
+            check.fail(f"{claim.cause.value} claimed more than once (double counting)")
             continue
         seen.add(claim.cause)
         exp = expected_by_cause.get(claim.cause)
         if exp is None:
-            checks["no_unsupported_claims"].fail(f"{claim.cause.value} is not supported by the data")
+            check.fail(f"{claim.cause.value} is not supported by the data")
             continue
-        covered = {o for e in claim.evidence_ids if e in evidence for o in evidence[e]}
-        missing = sorted(set(exp.order_ids) - covered)
+        # Rows of a fitting observation, once per (observation, record) even if cited twice.
+        rows = {(r.observation, r.record_id): r for e in claim.evidence_ids if e in evidence
+                for r in evidence[e].rows if r.observation in SUPPORTING_OBSERVATIONS[claim.cause]}
+        if not rows:
+            check.fail(f"{claim.cause.value}: cited evidence has no row that can show it "
+                       f"(needs {sorted(SUPPORTING_OBSERVATIONS[claim.cause])})")
+            continue
+        missing = sorted(set(exp.order_ids) - {r.order_id for r in rows.values()})
         if missing:
-            checks["no_unsupported_claims"].fail(
-                f"{claim.cause.value}: cited evidence misses {len(missing)} of {len(exp.order_ids)} "
-                f"records (e.g. {missing[0]})")
+            check.fail(f"{claim.cause.value}: cited evidence misses {len(missing)} of {len(exp.order_ids)} "
+                       f"records (e.g. {missing[0]})")
+        if any(r.amount_cents is None for r in rows.values()):
+            check.fail(f"{claim.cause.value}: a supporting row carries no amount")
+        elif not close(sum(r.amount_cents for r in rows.values()), claim.amount_cents):
+            check.fail(f"{claim.cause.value}: cited evidence adds up to "
+                       f"{sum(r.amount_cents for r in rows.values())}, claim says {claim.amount_cents}")
+
+    known = [evidence[e] for e in cited if e in evidence]
+    if not any(f.gap_cents is not None and close(f.gap_cents, answer.gap_cents) for f in known):
+        check.fail(f"claimed gap {answer.gap_cents} is not established by any cited evidence")
+    if abs(answer.unexplained_cents) > tol and not any(
+            f.residual_cents is not None and close(f.residual_cents, answer.unexplained_cents) for f in known):
+        check.fail(f"claimed unexplained {answer.unexplained_cents} is not computed by any cited evidence")
 
     return ScoreResult(checks)
