@@ -1,0 +1,12 @@
+2026-12-21 13:17:02,592 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai server_start tools=['bi_duplicate_loads', 'compute_bridge', 'get_case', 'ledger_recognition_shifts', 'ledger_refund_treatment', 'ledger_unbooked_orders', 'ledger_unlinked_entries', 'sales_record_review', 'trace_order'] fault=''
+2026-12-21 13:17:02,600 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type ListToolsRequest
+2026-12-21 13:17:06,004 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type CallToolRequest
+2026-12-21 13:17:06,006 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai tool=get_case args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-ffe3bbfc6bd9 rows=2 duration_ms=1.6
+2026-12-21 13:17:06,886 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type CallToolRequest
+2026-12-21 13:17:06,890 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai tool=ledger_recognition_shifts args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-4a01670d767f rows=4 duration_ms=3.2
+2026-12-21 13:17:09,933 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type CallToolRequest
+2026-12-21 13:17:09,936 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai tool=compute_bridge args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-e933b2f698e1 rows=4 duration_ms=2.5
+2026-12-21 13:17:12,613 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type CallToolRequest
+2026-12-21 13:17:12,616 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai tool=ledger_recognition_shifts args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-4a01670d767f rows=4 duration_ms=2.7
+2026-12-21 13:17:13,833 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S1-crewai Processing request of type CallToolRequest
+2026-12-21 13:17:13,837 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S1-crewai tool=compute_bridge args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-e933b2f698e1 rows=4 duration_ms=3.4

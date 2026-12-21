@@ -1,0 +1,12 @@
+2026-12-21 13:17:32,536 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph server_start tools=['bi_duplicate_loads', 'compute_bridge', 'get_case', 'ledger_recognition_shifts', 'ledger_refund_treatment', 'ledger_unbooked_orders', 'ledger_unlinked_entries', 'sales_record_review', 'trace_order'] fault=''
+2026-12-21 13:17:32,544 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type ListToolsRequest
+2026-12-21 13:17:33,273 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:33,276 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph tool=get_case args={'case_id': 'INV-1003'} outcome=ok evidence_id=EV-2b2010d52f64 rows=2 duration_ms=1.9
+2026-12-21 13:17:35,698 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:35,700 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph tool=ledger_recognition_shifts args={'case_id': 'INV-1003'} outcome=ok evidence_id=EV-7c1d0aa40b74 rows=0 duration_ms=2.0
+2026-12-21 13:17:36,740 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:36,744 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph tool=ledger_refund_treatment args={'case_id': 'INV-1003'} outcome=ok evidence_id=EV-cb217798aaea rows=0 duration_ms=2.8
+2026-12-21 13:17:37,711 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:37,714 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph tool=ledger_unbooked_orders args={'case_id': 'INV-1003'} outcome=ok evidence_id=EV-5800d0b0e497 rows=4 duration_ms=3.3
+2026-12-21 13:17:49,333 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S3-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:49,342 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S3-langgraph tool=compute_bridge args={'case_id': 'INV-1003'} outcome=ok evidence_id=EV-7e7d7e8ef290 rows=4 duration_ms=8.0

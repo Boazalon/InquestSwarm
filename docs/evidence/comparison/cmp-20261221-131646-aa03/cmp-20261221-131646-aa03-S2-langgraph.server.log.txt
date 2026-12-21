@@ -1,0 +1,10 @@
+2026-12-21 13:17:16,157 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S2-langgraph server_start tools=['bi_duplicate_loads', 'compute_bridge', 'get_case', 'ledger_recognition_shifts', 'ledger_refund_treatment', 'ledger_unbooked_orders', 'ledger_unlinked_entries', 'sales_record_review', 'trace_order'] fault=''
+2026-12-21 13:17:16,167 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S2-langgraph Processing request of type ListToolsRequest
+2026-12-21 13:17:16,771 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S2-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:16,773 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S2-langgraph tool=get_case args={'case_id': 'INV-1002'} outcome=ok evidence_id=EV-6218d02106de rows=2 duration_ms=1.5
+2026-12-21 13:17:17,814 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S2-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:17,817 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S2-langgraph tool=ledger_recognition_shifts args={'case_id': 'INV-1002'} outcome=ok evidence_id=EV-204c235833ba rows=0 duration_ms=2.3
+2026-12-21 13:17:18,381 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S2-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:18,384 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S2-langgraph tool=ledger_refund_treatment args={'case_id': 'INV-1002'} outcome=ok evidence_id=EV-db95a499a260 rows=3 duration_ms=2.5
+2026-12-21 13:17:21,566 INFO mcp.server.lowlevel.server run_id=cmp-20261221-131646-aa03-S2-langgraph Processing request of type CallToolRequest
+2026-12-21 13:17:21,569 INFO inquestswarm.mcp_server run_id=cmp-20261221-131646-aa03-S2-langgraph tool=compute_bridge args={'case_id': 'INV-1002'} outcome=ok evidence_id=EV-495c2e1f1455 rows=3 duration_ms=3.1
