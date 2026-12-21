@@ -214,8 +214,8 @@ because `route`, `review` and `report` check the same flag.
 
 - Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
   with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
-- Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 was the last live run and it preceded the coordination rules; run 4 (the first with all of them, 21 of 30 calls, task failed) did not loop; one run is not a rate, and a live run after the outcome fix has not been made.
-- Datadog logs, metrics and monitor (R12), the CrewAI comparison (R13), the video and submission.
+- Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 preceded the coordination rules; runs 4 to 6 (21, 28 and 20 of 30 calls) did not loop, and run 6, the first after the outcome and reviewer fixes, passed. A few runs are not a rate.
+- The CrewAI comparison (R13), the video and submission. What has been verified live is listed in `docs/requirements.md`.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.
 

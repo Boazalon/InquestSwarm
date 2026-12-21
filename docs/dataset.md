@@ -92,4 +92,4 @@ cited through two evidences (for example a detector and the bridge) is counted o
 | Dataset reproducible, gaps match independent SQL, no leakage | unit + integration, offline | 22 tests pass |
 | Scorer catches wrong outcome, cause, amount, sign, double counting, invented causes, bad evidence, malformed output | unit, offline | 52 tests pass (incl. evidence support) |
 | Tests detect real faults | manual mutation checks (11 injected faults across dataset, scorer, MCP layer: all caught) | not kept as a test |
-| Agents solve the scenarios | not run | pending: no agents exist yet |
+| Agents solve the scenarios | live, historical | S1 only (`docs/evidence/`); S2 to S6 not run live |

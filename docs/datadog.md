@@ -1,9 +1,9 @@
 # Datadog logs, metrics, dashboard and monitor (R12)
 
 Status: **written and tested offline** (unit, one local-HTTP integration test, and the real CLI end to end with a recording transport in
-place of Datadog), and **delivered live once**: in run `run-20261220-190321-80ad` Datadog accepted 11 metric series and 127 log records
-and the dashboard import succeeded (reported by the student; `docs/evidence/live-run-20261220-190321-80ad.md`). That run had no tool
-failure: **the monitor has not been created or triggered yet**, which needs one live run with a controlled tool failure (R11).
+place of Datadog), and **verified live**: Datadog accepted the logs and metrics of runs 5 and 6, the dashboard import succeeded, and in run
+`run-20261221-105142-8f62` (controlled tool failure) the monitor went to **ALERT** on exactly one tool error (created and observed by the
+student; `docs/evidence/live-run-20261221-105142-8f62.md`).
 
 ## Design in one page
 
@@ -182,14 +182,14 @@ the monitor page in the **Alert** state with its query visible.
 | A cut-off run is `budget_exhausted` with zero tool errors, so R10 cannot trigger the monitor | end-to-end | `test_a_cut_off_run_counts_...` |
 | Dashboard has >= 3 panels on our metrics; the monitor queries only the tool-error metric; no run-ID filter or grouping; no secret | unit on the definition files | the last four tests |
 | Datadog accepts the logs and metrics; the dashboard JSON imports | **live, student-reported** (run 5: 11 series, 127 records, import succeeded) | `docs/evidence/live-run-20261220-190321-80ad.md` |
-| The monitor is created and triggers on the controlled tool failure | **not verified** | student, steps above |
+| The monitor triggers on the controlled tool failure | **live, student-observed** (run 6: ALERT at 10:53:27, one tool error) | `docs/evidence/live-run-20261221-105142-8f62.md` |
 
 ## Not verified / open
 
-- The creation and the triggered state of the monitor. (Logs, metrics and the dashboard import were confirmed by the student for run 5; the screens were not seen by me.)
+- Whether the hand-made monitor matches `monitor-tool-errors.json`, and its recovery to OK. All UI observations are the student's; no screenshot is stored here.
 - Whether the `status` attribute is mapped to the severity facet with the default pipeline (the official pipelines page lists `status`
   among the attributes Datadog reads as the log's status, and the status remapper accepts the names used here).
-- The create-monitor JSON schema (see the caveat above); the dashboard JSON was accepted by the import.
+- The create-monitor JSON schema (see the caveat above; the monitor was created by hand, not from the file); the dashboard JSON was accepted by the import.
 - Logs are sent after the run; a very long run keeps its records in memory until then (a 30-call run is about 100 records).
 - Student-offer terms may change; check the program page when you sign up.
 

@@ -1,7 +1,7 @@
 # MCP server and client
 
 Status: written and tested offline at integration level (real stdio subprocess, no model, no network, no API key).
-The agent workflow built on it is in `docs/workflow.md`. Not yet done: a real model choosing tools, Langfuse and Datadog.
+The agent workflow built on it is in `docs/workflow.md`. Live runs have since had a real model choose the tools, with Langfuse and Datadog on (`docs/requirements.md`).
 
 ```
 python -m inquestswarm.mcp_tools.server --db data/inquest.db      # started by the client, speaks MCP on stdio
