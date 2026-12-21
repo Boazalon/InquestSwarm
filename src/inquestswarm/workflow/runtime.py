@@ -136,7 +136,7 @@ def _describe(value: Any) -> str:
     return type(value).__name__ if isinstance(value, (list, dict)) else repr(value)
 
 
-def _problem_text(exc: Exception, known: set[str] | frozenset[str] = frozenset()) -> str:
+def problem_text(exc: Exception, known: set[str] | frozenset[str] = frozenset()) -> str:
     """What was wrong, where, what was sent instead, and, for evidence IDs, which values are valid.
 
     List positions are counted from 1 here, like the "finding 1" of the semantic checks, so the two kinds of
@@ -233,7 +233,7 @@ class AgentRuntime:
                     {"id": c.id, "type": "function", "function": {"name": c.function.name,
                                                                  "arguments": c.function.arguments}} for c in calls]})
                 for i, call in enumerate(calls):
-                    content = (await self._execute(agent, task_id, role, call, record)
+                    content = (await self.execute_tool(agent, task_id, role, call, record)
                                if i < self.config.max_tool_calls_per_reply
                                else json.dumps({"error": "too many tool calls in one reply; this one was skipped"}))
                     messages.append({"role": "tool", "tool_call_id": call.id, "content": content})
@@ -245,7 +245,7 @@ class AgentRuntime:
                     validator(output, set(known_ids) | set(record.evidence))
                 return output
             except (ValueError, ValidationError) as exc:
-                problem = _problem_text(exc, set(known_ids) | set(record.evidence))
+                problem = problem_text(exc, set(known_ids) | set(record.evidence))
                 repairs += 1
                 finish = response.choices[0].finish_reason
                 usage = response.usage
@@ -269,7 +269,7 @@ class AgentRuntime:
                                  {"role": "user", "content": f"Your reply was invalid: {problem}. "
                                                              "Reply again with ONLY the JSON object in the required format."}]
 
-    async def _execute(self, agent: str, task_id: str, role: RoleTools, call: Any, record: RunRecord) -> str:
+    async def execute_tool(self, agent: str, task_id: str, role: RoleTools, call: Any, record: RunRecord) -> str:
         name = call.function.name
 
         def fail(kind_event: str, reason: str) -> str:

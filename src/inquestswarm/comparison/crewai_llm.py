@@ -16,10 +16,13 @@ from crewai.llms.base_llm import BaseLLM
 from inquestswarm.llm.gateway import ModelGateway
 
 
+_MESSAGE_KEYS = ("role", "content", "tool_calls", "tool_call_id")  # without the last two a tool exchange is unsendable
+
+
 def _normalise(messages: str | list[Any]) -> list[dict[str, Any]]:
     if isinstance(messages, str):
         return [{"role": "user", "content": messages}]
-    return [{"role": m["role"], "content": m["content"]} for m in messages]
+    return [{k: m[k] for k in _MESSAGE_KEYS if k in m} for m in messages]
 
 
 def _component(from_agent: Any) -> str:
@@ -31,6 +34,19 @@ class BudgetedCrewLLM(BaseLLM):
     llm_type: str = "inquest-budgeted"
     gateway: ModelGateway
     max_completion_tokens: int = 512
+    native_tools: bool = False  # True: CrewAI passes tool schemas and receives the model's tool calls
+    component: str | None = None  # usage and budget label; by default the CrewAI agent's role
+    tool_schemas: dict[str, dict[str, Any]] = {}  # sent instead of CrewAI's own rendering of a tool with that name
+
+    def _request(self, messages: str | list[Any], tools: list[dict[str, Any]] | None, from_agent: Any) -> dict[str, Any]:
+        offered = [self.tool_schemas.get(t["function"]["name"], t) for t in tools] if tools and self.native_tools else None
+        return {"messages": _normalise(messages), "component": self.component or _component(from_agent),
+                "tools": offered, "max_tokens": self.max_completion_tokens}
+
+    @staticmethod
+    def _answer(response: Any, offered: bool) -> Any:
+        message = response.choices[0].message
+        return list(message.tool_calls) if offered and message.tool_calls else message.content or ""
 
     def call(
         self,
@@ -41,13 +57,10 @@ class BudgetedCrewLLM(BaseLLM):
         from_task: Any = None,
         from_agent: Any = None,
         response_model: Any = None,
-    ) -> str:
-        response = self.gateway.complete(
-            _normalise(messages),
-            component=_component(from_agent),
-            max_tokens=self.max_completion_tokens,
-        )
-        return response.choices[0].message.content or ""
+    ) -> Any:
+        request = self._request(messages, tools, from_agent)
+        response = self.gateway.complete(request.pop("messages"), **request)
+        return self._answer(response, request["tools"] is not None)
 
     async def acall(
         self,
@@ -58,16 +71,13 @@ class BudgetedCrewLLM(BaseLLM):
         from_task: Any = None,
         from_agent: Any = None,
         response_model: Any = None,
-    ) -> str:
-        response = await self.gateway.acomplete(
-            _normalise(messages),
-            component=_component(from_agent),
-            max_tokens=self.max_completion_tokens,
-        )
-        return response.choices[0].message.content or ""
+    ) -> Any:
+        request = self._request(messages, tools, from_agent)
+        response = await self.gateway.acomplete(request.pop("messages"), **request)
+        return self._answer(response, request["tools"] is not None)
 
     def supports_function_calling(self) -> bool:
-        return False
+        return self.native_tools
 
     def supports_stop_words(self) -> bool:
         return False
