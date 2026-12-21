@@ -9,7 +9,7 @@ python -m inquestswarm.mcp_tools.server --db data/inquest.db      # started by t
 
 | Module | Role |
 |---|---|
-| `mcp_tools/server.py` | FastMCP server (official `mcp` SDK). 8 typed read-only tools, logging, fault hook |
+| `mcp_tools/server.py` | FastMCP server (official `mcp` SDK). 9 typed read-only tools, logging, fault hook |
 | `mcp_tools/reconcile.py` | Deterministic reconciliation and observation rules; opens the DB read-only |
 | `mcp_tools/evidence.py` | `Evidence` / `EvidenceRow` models and the stable evidence ID |
 | `mcp_tools/client.py` | `McpToolbox` (starts the server, discovery, calls) and `RoleToolbox` (allowlist) |

@@ -1,8 +1,8 @@
 # Five-agent workflow (LangGraph) and CLI
 
 Status: written and tested **offline with controlled model responses** (real LangGraph, real MCP server over stdio,
-real `ModelGateway` and `CallBudget` over a fake HTTP provider). **No real model request has been made**; how a real
-model behaves in this workflow is unverified.
+real `ModelGateway` and `CallBudget` over a fake HTTP provider). Real-model runs made since then, including failed ones,
+are recorded in `docs/evidence/`.
 
 ```
 uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # needs OPENROUTER_API_KEY (in .env, git-ignored)

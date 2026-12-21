@@ -1,7 +1,7 @@
 # Framework Comparison: LangGraph and CrewAI
 
-Status: **implemented and tested offline (scripted model). The six live runs have not been run.** Nothing below says
-anything about how a real model behaves in either framework.
+Status: **implemented, tested offline (scripted model) and run live once per case and framework (§8).** §1 to §7 describe
+the design and the offline checks; real-model behaviour is reported only in §8.
 
 Versions: langgraph 1.3.5, crewai 1.15.54, mcp 1.30.0, openai 2.54.0, Python 3.12.
 
