@@ -174,6 +174,22 @@ involved. Not changed and still open from run 3: a specialist that reports a neg
 summed model time, in total and per agent. The report prints them with the wall time of the run (`Elapsed`). The summed model time exceeds wall time when
 calls overlap, which is the quantitative side of the concurrency evidence. Failed attempts return no usage and count only against the budget.
 
+## User-defined investigations
+
+`--month YYYY-MM --sources A B` (or `new` in the menu) investigates a month and two sources the user picks. The same
+workflow, tools, prompts and budget are used; only the case brief differs.
+
+| Aspect | Behaviour |
+|---|---|
+| Input check | month with all three figures published, two different sources; checked before any model call |
+| Task judgment | criteria printed before and after the run; the user answers y or n; no ground truth is read or invented |
+| Record | `logs/<run_id>.judgment.json` and a `user_judgment` log event, written before the verdict is printed |
+| No answer | a run cut off by the budget or without an answer is not offered for judgment |
+| `--verify-orders` | adds the user's request to the brief; the Lead decides whether to involve the Sales Analyst |
+
+Offline tests use a scripted Lead that adds the Sales Analyst when the brief asks for the check. **Whether a real model
+does so has not been run.**
+
 ## Ground truth
 
 The workflow, the agents and the MCP tools never read `eval/expected.json`. The CLI lives in `evaluation/` and calls `judge()` after the workflow has

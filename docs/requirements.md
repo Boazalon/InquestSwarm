@@ -10,7 +10,8 @@ Source: the official Assignment 3 PDF (Exercise 2). The PDF is not stored in thi
 | Video checklist | 8 |
 | Submission | 11 |
 
-The pages and the requirement-to-milestone mapping below are as given by the student (2026-12-20).
+Exercise 2 (pp. 5–8), the general instructions (p. 1) and Submission (p. 11) were reviewed sentence by sentence against the
+PDF on 2026-12-21; see "Sentence-level review" below.
 
 Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstrated`.
 
@@ -31,7 +32,9 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | R11 | M4 (p. 6) | Controlled tool-failure test | `INQUEST_FAULT` makes a tool fail. The run degrades gracefully and the failure is logged. This failure is the trigger for the Datadog monitor (R12) | tested (offline); **verified live** (run 6: injected fault logged with the run ID, run `degraded`, task passed) | `docs/mcp.md`, `test_injected_fault_fails_only_the_targeted_tool_and_is_logged`; `test_a_failing_tool_degrades_the_run_and_is_logged_with_the_run_id`, `test_a_controlled_tool_failure_is_visible_and_judged_as_failed`; `docs/evidence/live-run-20261221-105142-8f62.md` |
 | R12 | M5 (p. 7) | Datadog logs, metrics, dashboard and triggered monitor | Logs and metrics received, a dashboard exists, and the **tool-failure monitor is triggered by the controlled tool failure (R11)**, not merely by budget exhaustion (R10). The monitor must be shown in the triggered state because of that failure metric. No `run_id` metric tags | tested (offline); **verified live**: logs and metrics accepted (runs 5 and 6), dashboard imported (run 5), and the **monitor alerted on exactly one tool error** from the injected fault (run 6, 2026-12-21 10:53:27, observed by the student). No `run_id` metric tags (enforced by tests) | `docs/datadog.md`, `tests/test_datadog.py`, `monitoring/datadog/`; `docs/evidence/live-run-20261220-190321-80ad.md`; `docs/evidence/live-run-20261221-105142-8f62.md` |
 | R13 | M6 (p. 7) | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | tested (offline, scripted model, both frameworks), including a Langfuse trace per run (the assignment, p. 7, asks for tracing in both); **verified live** (`cmp-20261221-131646-aa03`): LangGraph 3/3, CrewAI 2/3, comparison table saved. In all six runs the handoff referral was added only after the validator demanded it (§8.3). Traces in the Langfuse UI: student to confirm | `docs/framework-comparison.md`, `tests/test_comparison_tracing.py`, `tests/test_comparison_workflows.py`, `tests/test_comparison_case_run.py`, `tests/test_compare_runner.py`; `docs/evidence/framework-budget-feasibility.md` |
-| R14 | Video (p. 8) | Video per checklist | Recording covers every checklist item | open; the evidence to show is listed in `video-checklist.md`, not yet compared with the wording of p. 8 | `docs/video-checklist.md` |
+| R16 | M1 (p. 5) | The CLI accepts new user input | A user-chosen month and source pair is investigated; unsupported input is refused before model calls; success criteria are explicit and the user's judgment is recorded before success is reported | tested (offline); **no live run of a custom investigation** | `tests/test_custom_investigation.py`, `docs/workflow.md` "User-defined investigations" |
+| R17 | M1 (p. 5) | Project name in the CLI banner and help | Every run and `--help` show "InquestSwarm" | tested (offline) | `test_the_project_name_is_in_the_banner_and_the_help` |
+| R14 | Video (p. 8) | Video per checklist | Recording covers every checklist item | open; `video-checklist.md` compared with p. 8 on 2026-12-21, nothing recorded yet | `docs/video-checklist.md` |
 | R15 | Submission (p. 11) | Submission package | ZIP per p. 11 contains no secrets | open | — |
 
 ## Verified and remaining (2026-12-21)
@@ -61,6 +64,28 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | Open the Datadog logs and Langfuse traces used in the video and capture them | R8, R12, R14 | student, no model calls |
 | Compare `video-checklist.md` with PDF p. 8, then record | R14 | student; a live take of the CLI needs an allowance |
 | Submission ZIP and secret check | R15 | no model calls |
+
+## Sentence-level review (2026-12-21)
+
+Sentences not already covered by a row above, or covered only by a student action.
+
+| Page | Instruction | State |
+|---|---|---|
+| 1 | Private repository, invite `dk8827` | `dk8827` has write access. The repository is **public**, approved by the instructor (reported by the student) |
+| 1, 11 | Logging library with timestamps, levels, run context, exception details; no secrets | done (tested) |
+| 1 | The task choice is non-trivial; explain in the video why it is useful and challenging | video |
+| 1, 11 | Video in your own voice, 5–8 minutes; explain the process, one design decision, what happened in experiments; show logs and how they help diagnose | video |
+| 1 | Check the OpenRouter balance before and after experiments | student |
+| 5 | At least five agents coordinated to complete the task | five defined and tested together offline; **no single live run has had all five**. Recommended live take: the `--verify-orders` command in `video-checklist.md` |
+| 5 | Keep the success check with the code or test data | `evaluation/scorer.py`, `evaluation/user_judgment.py`, `eval/expected.json` |
+| 6 | Print final result, check verdict, model calls, elapsed time, tokens, completed/failed/unfinished and why | done (tested) |
+| 6 | Per-call output limits and tool/model timeouts | done (1,400 tokens, 30 s) |
+| 8 | Keep both implementations in the repository; launch commands in the program help or the submission PDF | `inquestswarm --help` lists both entry points |
+| 11 | Fresh-copy installation; dependency file, lockfile, tests, example settings with empty keys | verified 2026-12-21 |
+| 11 | **Exported** dashboard and monitor definitions | **open**: the JSON files were written for import and by hand; export both from Datadog and replace or compare them |
+| 11 | `assignment3.pdf`: exercise number, folder name, clickable repository and Drive links, final heading "What was not done:" | open (student) |
+| 11 | Drive videos set to "Anyone with the link" / Viewer, checked signed out | open (student) |
+| 11 | `assignment3.zip` with the PDF and three project folders at the top level; no secrets, `.env`, `.git`, virtual environments, caches, recordings | open (student) |
 
 ## Pre-conditions and risks to verify early
 

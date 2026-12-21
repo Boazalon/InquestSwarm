@@ -16,6 +16,11 @@ python -m inquestswarm.mcp_tools.server --db data/inquest.db      # started by t
 | `mcp_tools/access.py` | Role allowlists |
 | `policy.py` | The USD 50.00 materiality policy of the fictional company (synthetic business policy) |
 
+## Case IDs
+
+`INV-nnnn` is a predefined case stored in `investigation_cases`. `CUS-YYYYMM-<a>-<b>` (optionally `-verify`) is a
+user-defined case: nothing is stored, and the brief is built from `reported_metrics` on each read.
+
 ## Tools
 
 All tools (now 9) take only an ID (`case_id` like `INV-1001`, or `order_id`); there is no free-form SQL. All carry

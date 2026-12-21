@@ -1,7 +1,14 @@
 # Video evidence checklist (R14)
 
-Built from the requirement rows in `requirements.md`. The official checklist (PDF p. 8) is not stored in this
-repository: **compare this list with it before recording**. No item here is recorded yet.
+Built from the requirement rows in `requirements.md` and compared with PDF pp. 1, 8 and 11 on 2026-12-21. No item here is
+recorded yet.
+
+Rules for the recording: 5–8 minutes, your own voice (no AI narration or text-to-speech), readable text, no keys or
+account details. A saved run may be used if you say it was recorded earlier. Set the Drive link to "Anyone with the link"
+and test it signed out.
+
+Also say (pp. 1, 11): why the task is useful and challenging; your process; one design decision; what happened in your
+experiments; how the logs help follow a run and diagnose a problem.
 
 `Ready` = the evidence exists and can be shown. `Student` = it exists in a UI and has to be opened or captured.
 `Missing` = it has not been produced; do not present it as done.
@@ -20,6 +27,19 @@ repository: **compare this list with it before recording**. No item here is reco
 | R11 | Injected tool failure, the run degrades | `evidence/live-run-20261221-105142-8f62.md` | Ready |
 | R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI | Student: open and capture; compare the monitor with `monitoring/datadog/` |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
+
+## Main take: your own input, all five agents
+
+```bash
+uv run --env-file .env inquestswarm --month 2025-07 --sources finance bi --verify-orders --model openai/gpt-oss-120b
+```
+
+**Not run live yet; needs an approved call allowance.** Show: the banner, the success criteria, the agents and what each
+is responsible for, the report, your y/n answer and the recorded judgment. Check "Tokens by agent" for all five: the Lead
+decides whether to involve the Sales Analyst, so this is not guaranteed. If only four acted, say so.
+
+From the same run, open the Langfuse trace (p. 8): two overlapping tasks, the finding that led to a handoff and what the
+next agent received, and the MCP call with its arguments, result and use.
 
 ## What each recording must show
 
@@ -71,7 +91,7 @@ Source: `evidence/comparison/cmp-20261221-131646-aa03/`, the S1 LangGraph log.
 before recording; Datadog keeps logs only for its retention period. If either is gone, a new fault run is needed
 (`--fault ledger_recognition_shifts`), with approval.
 
-### 5. The named CLI from input to task check: **recommended main demonstration (S4)**
+### 5. Fallback: a stored predefined run (S4, four agents)
 
 The CLI is `inquestswarm`. The command for this case:
 

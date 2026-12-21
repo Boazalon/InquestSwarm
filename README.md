@@ -13,6 +13,7 @@ The data is synthetic: a fictional company with a sales system, a finance ledger
 ## Key capabilities
 
 - **Five agents with separate responsibilities** and least-privilege tool access.
+- **Your own investigations:** pick a month and two data sources, then judge the report against stated criteria.
 - **Discovery-based delegation:** a finding can request a capability, which is resolved against an agent registry at runtime.
 - **Parallel investigation** of independent hypotheses.
 - **Independent review and bounded revision** of findings.
@@ -97,6 +98,20 @@ One run ID links the CLI output, the local logs, the Langfuse trace and the Data
 - **[Langfuse](docs/observability.md):** agents, model calls, tool calls, handoffs, token usage and errors, with secrets redacted.
 - **[Datadog](docs/datadog.md):** logs and metrics sent at the end of a run, a [dashboard](monitoring/datadog/dashboard.json) and a [tool-failure monitor](monitoring/datadog/monitor-tool-errors.json), which was triggered in a live run with an injected fault.
 
+## Your own investigations
+
+Besides the six predefined cases, you can choose any published month (January to November 2025) and two of `sales`, `finance` and `bi`:
+
+```bash
+uv run --env-file .env inquestswarm --month 2025-07 --sources finance bi
+```
+
+Running `inquestswarm` without arguments and typing `new` asks for the same choices. Unsupported input is rejected before any model call.
+
+There is no ground truth for such a case, and none is invented. The success criteria are printed before the run; afterwards you say whether the report meets them. The judgment is saved next to the run log, and success is reported only on an explicit yes. The database stays read-only: the case brief is built from the published figures.
+
+When sales is not one of the two sources, `--verify-orders` adds a request to check the differing orders against the original sales records. That gives the Sales Analyst a real task; the Lead still decides whom to delegate to.
+
 ## Example investigation
 
 Case `INV-1004`: finance revenue and BI revenue for July 2025 differ by $599.75. Live run with `gpt-oss-120b`:
@@ -130,7 +145,7 @@ What differed in practice (agent loop, retries, debugging, MCP integration) is d
 
 ## Testing
 
-**411 tests pass offline**, without internet access or API keys. They cover reconciliation and scoring rules, the MCP server over real stdio, both frameworks, budget concurrency and exhaustion, failure paths and secret redaction. Model behaviour in these tests is scripted, so they verify the system's logic, not the quality of a model.
+**433 tests pass offline**, without internet access or API keys. They cover reconciliation and scoring rules, the MCP server over real stdio, both frameworks, budget concurrency and exhaustion, failure paths and secret redaction. Model behaviour in these tests is scripted, so they verify the system's logic, not the quality of a model.
 
 Live runs are recorded separately, failed ones included, in [docs/evidence](docs/evidence). Two of the six scenarios (`INV-1005`, `INV-1006`) have been tested offline only.
 
