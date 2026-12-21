@@ -31,6 +31,7 @@ os.environ.setdefault("CREWAI_TRACING_ENABLED", "false")
 os.environ.setdefault("CREWAI_DISABLE_VERSION_CHECK", "true")
 
 from crewai import Agent  # noqa: E402
+from crewai.events.utils.console_formatter import set_suppress_console_output  # noqa: E402
 from crewai.flow.flow import Flow, listen, or_, router, start  # noqa: E402
 from crewai.llms.base_llm import EmptyLLMResponseError  # noqa: E402
 from crewai.tools import BaseTool  # noqa: E402
@@ -162,6 +163,7 @@ async def investigate(run: CaseRun, *, gateway: ModelGateway, toolbox: McpToolbo
     def wait(coroutine: Coroutine) -> Any:
         return asyncio.run_coroutine_threadsafe(coroutine, loop).result()
 
+    set_suppress_console_output(True)  # CrewAI prints whole prompts in panels even with verbose=False
     flow = InvestigationFlow(suppress_flow_events=True)
     flow.investigation = run
     flow.agents = CrewAgents(run, gateway, toolbox, wait)

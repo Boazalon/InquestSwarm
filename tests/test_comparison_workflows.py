@@ -213,3 +213,14 @@ def test_a_provider_that_keeps_failing_is_not_retried_by_the_framework(world, fa
 
     assert result.status == "failed", result.error
     assert provider.count == budget.used == result.calls == 2  # the gateway's two attempts and nothing on top
+
+
+@needs_crewai
+def test_crewai_does_not_print_the_prompts_to_the_terminal(world, fake_provider, capfd):
+    investigate(world, fake_provider, "crewai", "INV-1001")
+    from crewai.events import crewai_event_bus
+
+    crewai_event_bus.flush()  # its console handlers run on the bus's own threads
+
+    printed = capfd.readouterr()
+    assert "Finance Analyst" not in printed.out + printed.err
