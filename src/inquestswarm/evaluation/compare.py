@@ -52,9 +52,12 @@ DEFAULT_OUT = "docs/evidence/comparison"
 
 async def _run_one(framework: str, case: Case, *, gateway: ModelGateway, run_id: str, db_path: Path,
                    server_log: TextIO, tracer: Tracer) -> ComparisonResult:
-    async with McpToolbox.open(db_path, run_id=run_id, errlog=server_log) as toolbox:
-        return await execute(framework, case.case_id, gateway=gateway, toolbox=toolbox, run_id=run_id,
-                             controlled_flaw=case.controlled_flaw, tracer=tracer)
+    try:
+        async with McpToolbox.open(db_path, run_id=run_id, errlog=server_log) as toolbox:
+            return await execute(framework, case.case_id, gateway=gateway, toolbox=toolbox, run_id=run_id,
+                                 controlled_flaw=case.controlled_flaw, tracer=tracer)
+    finally:
+        await gateway.aclose()  # this run's gateway, in this run's event loop
 
 
 def _record(case: Case, result: ComparisonResult, judgment: Judgment) -> dict[str, Any]:

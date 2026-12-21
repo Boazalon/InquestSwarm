@@ -81,6 +81,15 @@ class ModelGateway:
         self._client = OpenAI(http_client=http_client, **common)
         self._aclient = AsyncOpenAI(http_client=async_http_client, **common)
 
+    async def aclose(self) -> None:
+        """Close both HTTP clients. Await it in the event loop that made the calls, before that loop ends.
+
+        A pooled connection belongs to its loop. A client left open is closed by its finalizer inside whatever loop runs
+        then, which fails with "Event loop is closed". The gateway cannot be used afterwards.
+        """
+        await self._aclient.close()
+        self._client.close()
+
     def _request(self, messages: list[dict[str, Any]], tools: list[dict[str, Any]] | None,
                  max_tokens: int, temperature: float) -> dict[str, Any]:
         request: dict[str, Any] = {

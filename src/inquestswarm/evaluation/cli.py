@@ -73,10 +73,13 @@ async def run_case(case_id: str, *, db_path: Path, gateway: ModelGateway, run_id
                    tracer: Tracer | None = None) -> InvestigationResult:
     tracer = tracer or Tracer()
     gateway.tracer = tracer  # the one gateway every model request passes through traces every attempt
-    async with McpToolbox.open(db_path, run_id=run_id, fault=fault, errlog=server_log, tracer=tracer) as toolbox:
-        workflow = InvestigationWorkflow(gateway=gateway, toolbox=toolbox, run_id=run_id, config=config, progress=progress,
-                                         tracer=tracer, trace_info={"fault": fault or "none"})
-        return await workflow.run(case_id)
+    try:
+        async with McpToolbox.open(db_path, run_id=run_id, fault=fault, errlog=server_log, tracer=tracer) as toolbox:
+            workflow = InvestigationWorkflow(gateway=gateway, toolbox=toolbox, run_id=run_id, config=config, progress=progress,
+                                             tracer=tracer, trace_info={"fault": fault or "none"})
+            return await workflow.run(case_id)
+    finally:
+        await gateway.aclose()  # this run's gateway, in this run's event loop
 
 
 def render_judgment(j: Judgment) -> str:
