@@ -27,6 +27,7 @@ detectors are independent hypothesis tests and report every record matching thei
 
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
@@ -74,7 +75,49 @@ class Case:
         return self.a.value_cents - self.b.value_cents
 
 
+# --- user-defined cases ------------------------------------------------------------------------
+# A custom case is not stored anywhere: its ID names the month and the two sources, and the brief is built from the
+# published figures on every read, so the database stays read-only.
+
+SOURCES = {"sales": "Sales system", "finance": "Finance ledger", "bi": "BI dashboard"}
+CUSTOM_CASE = re.compile(r"^CUS-(\d{4})(\d{2})-([a-z]+)-([a-z]+?)(-verify)?$")
+VERIFY_REQUEST = " The user also asks for the differing orders to be independently checked against the original sales records."
+
+
+def custom_case_id(period: str, a: str, b: str, *, verify_orders: bool = False) -> str:
+    return f"CUS-{period.replace('-', '')}-{a}-{b}" + ("-verify" if verify_orders else "")
+
+
+def available_periods(conn: sqlite3.Connection) -> list[str]:
+    """Months for which every supported source has published a figure."""
+    return [r["period"] for r in conn.execute(
+        "SELECT period FROM reported_metrics GROUP BY period HAVING COUNT(DISTINCT source) = ? ORDER BY period",
+        (len(SOURCES),))]
+
+
+def _custom_case(conn: sqlite3.Connection, case_id: str) -> Case | None:
+    match = CUSTOM_CASE.match(case_id)
+    if match is None:
+        return None
+    year, month, source_a, source_b, verify = match.groups()
+    period = f"{year}-{month}"
+    if source_a not in SOURCES or source_b not in SOURCES or source_a == source_b or period not in available_periods(conn):
+        raise UnknownCase(f"unsupported custom case {case_id!r}: needs an available month and two different sources "
+                          f"out of {sorted(SOURCES)}")
+
+    def metric(source: str) -> Metric:
+        m = conn.execute("SELECT * FROM reported_metrics WHERE source = ? AND period = ?", (source, period)).fetchone()
+        return Metric(m["metric_id"], m["source"], m["metric_name"], m["value_cents"], m["definition"])
+
+    a, b = metric(source_a), metric(source_b)
+    question = (f"Compare '{a.name}' from the {SOURCES[source_a]} with '{b.name}' from the {SOURCES[source_b]} for {period}. "
+                "Is there a material discrepancy? If so, explain it with evidence; if the data cannot explain it, say so.")
+    return Case(case_id, period, question + (VERIFY_REQUEST if verify else ""), a, b)
+
+
 def load_case(conn: sqlite3.Connection, case_id: str) -> Case:
+    if (custom := _custom_case(conn, case_id)) is not None:
+        return custom
     row = conn.execute("SELECT * FROM investigation_cases WHERE case_id = ?", (case_id,)).fetchone()
     if row is None:
         raise UnknownCase(f"unknown case_id {case_id!r}")

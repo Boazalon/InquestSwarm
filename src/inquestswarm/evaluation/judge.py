@@ -22,11 +22,18 @@ class Judgment:
     reason: str = ""
 
 
-def judge(result: InvestigationResult, expected_path: Path = DEFAULT_EXPECTED) -> Judgment:
+def without_answer(result: InvestigationResult) -> Judgment | None:
+    """The verdict of a run that has nothing to judge, whoever the judge is; ``None`` when there is an answer."""
     if result.status == "budget_exhausted":
         return Judgment("not_judged", reason="the run was cut off by the budget before reaching a conclusion")
     if result.answer is None:
         return Judgment("failed", reason="the run produced no answer")
+    return None
+
+
+def judge(result: InvestigationResult, expected_path: Path = DEFAULT_EXPECTED) -> Judgment:
+    if (verdict := without_answer(result)) is not None:
+        return verdict
     expected = next((c for c in load_expected(expected_path).values() if c.case_id == result.case_id), None)
     if expected is None:
         return Judgment("not_judged", reason=f"no ground truth exists for {result.case_id}")

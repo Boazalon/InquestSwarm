@@ -31,7 +31,8 @@ from inquestswarm.mcp_tools.evidence import Evidence
 
 logger = logging.getLogger("inquestswarm.mcp_server")
 
-CaseId = Annotated[str, Field(pattern=r"^INV-\d{4}$", description="Investigation case ID, e.g. INV-1001")]
+CaseId = Annotated[str, Field(pattern=r"^(INV-\d{4}|CUS-\d{6}-[a-z]+-[a-z]+(-verify)?)$",
+                              description="Investigation case ID exactly as given, e.g. INV-1001")]
 OrderId = Annotated[str, Field(pattern=r"^ORD-\d{6}-\d{4}$", description="Order ID, e.g. ORD-202501-0007")]
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False)
 

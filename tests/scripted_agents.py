@@ -22,6 +22,7 @@ TOOLS = {
                         "ledger_unlinked_entries"],
     "bi_analyst": ["bi_duplicate_loads"],
 }
+CASE_ID_RE = r"INV-\d{4}|CUS-\d{6}(?:-[a-z]+)+"
 OBS_CAUSE = {"recognition_shift": "timing_cutoff", "refund_not_netted": "refund_netting",
              "not_in_ledger": "scope_filter", "duplicate_rows": "duplicate_load"}
 SALES_REFERRAL = {"sales_refunded": "refund_ledger_treatment", "sales_counted": "revenue_recognition_timing",
@@ -105,7 +106,7 @@ class ScriptedAgents:
     # --- lead ---------------------------------------------------------------------------------------
 
     def _plan(self, body, role):
-        case_id = re.search(r"INV-\d{4}", user_text(body)).group(0)
+        case_id = re.search(CASE_ID_RE, user_text(body)).group(0)
         results = tool_results(body)
         if not results:
             return call_tools(("get_case", {"case_id": case_id}))
@@ -113,6 +114,8 @@ class ScriptedAgents:
             return say("I will think about it")
         sources = [r["values"]["source"] for r in results[0]["sample_rows"] if r["observation"] == "reported_figure"]
         agents = self.plan_override or [SOURCE_AGENT[s] for s in sources]
+        if "original sales records" in results[0]["summary"]:  # the user asked for an independent check of the source
+            agents = list(dict.fromkeys([*agents, "sales_analyst"]))
         return say_json({"hypotheses": ["timing", "scope", "refunds"],
                          "delegations": [{"agent": a, "question": f"Investigate case {case_id} from your system's view."}
                                          for a in agents]})
@@ -181,7 +184,7 @@ class ScriptedAgents:
     # --- specialists --------------------------------------------------------------------------------
 
     def _investigate(self, body, role):
-        case_id = re.search(r"INV-\d{4}", user_text(body)).group(0)
+        case_id = re.search(CASE_ID_RE, user_text(body)).group(0)
         done = called(body)
         todo = [t for t in TOOLS[role] if t not in done]
         if role == "finance_analyst" and self.finance_tries and self.finance_tries not in done:
