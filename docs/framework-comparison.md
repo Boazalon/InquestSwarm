@@ -83,10 +83,35 @@ comparison tests.
 In LangGraph the loop is our own 100 lines, so a failure is read in our code and each rejected answer is logged with
 its reason. The price is that we had to write and test that loop.
 
-## 6. Running the live comparison
+## 6. Tracing
 
-Requires approval of an allowance: at most **72 model-call attempts** (6 runs x 12). The scripted model needs 4 calls
-for S2 and S3 and 8 for S1; a real model will likely need more.
+Each run is one Langfuse trace: its own run ID (session and trace name) and a trace ID derived from it, saved as
+`trace_id` in `results.json` and in the summary table. It is the application's tracer (`docs/observability.md`),
+installed by `execute.py` for both frameworks, so the observations are the same by construction:
+
+```
+investigation INV-1001            span    input: framework, model, budget; output: status, outcome, calls, tokens, time
+  finance_analyst:A1              agent   model calls and MCP tool calls nest under the step that made them
+    delegation                    event   handoff: target, capability, trigger evidence (resolved from the registry)
+  evidence_reviewer:review-1      agent
+    revision_requested            event   handoff back, in the flawed case
+  finance_analyst:A2, evidence_reviewer:review-2, evidence_reviewer:conclude
+```
+
+The scorer's verdict is in `results.json`, not in the trace: the ground truth is read after the run has ended.
+A live comparison does not start without the Langfuse keys (`--no-langfuse` overrides this), so that a paid run is
+not lost to missing tracing.
+
+Verified offline: `tests/test_comparison_tracing.py` (real SDK, in-memory exporter, both frameworks: nesting, equal
+observations, consecutive runs apart, failed runs). One manual check on 2026-12-21 sent the runner's own tracer over
+OTLP to a local receiver: 6 traces, 116 spans, the same counts per case in both frameworks. **Not verified:** that the
+comparison traces arrive and display in Langfuse Cloud; that needs the live runs.
+
+## 7. Running the live comparison
+
+Approved by the student on 2026-12-21 for manual runs: model `openai/gpt-oss-120b`, at most **72 model-call attempts**
+(6 runs x 12). The scripted model needs 4 calls for S2 and S3 and 8 for S1; a real model will likely need more.
+`.env` needs `OPENROUTER_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_HOST`.
 
 ```bash
 uv run --group comparison --env-file .env python -m inquestswarm.evaluation.compare --model openai/gpt-oss-120b
@@ -96,7 +121,7 @@ Results are written after every run to `docs/evidence/comparison/<id>/` (`result
 frozen conditions and git revision. Logs are in `logs/cmp-<id>-*.log`. The exit code is 0 only if all six pass.
 `--framework` and `--case` rerun a part; a rerun gets a new ID and does not replace earlier results.
 
-## 7. Limits of the comparison
+## 8. Limits of the comparison
 
 - **The handoff is finding-driven but has one possible receiver.** With two agents the registry decides whether a
   handoff happens and to whom; there is no second candidate to choose between. Tests show that the target follows the
