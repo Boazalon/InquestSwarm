@@ -1,0 +1,40 @@
+{
+  "run_id": "run-20261221-183247-3c1f",
+  "case_id": "CUS-202507-finance-bi-verify",
+  "verdict": "failed",
+  "judged_by": "user",
+  "reason": "the user judged that the criteria are not met",
+  "criteria": [
+    "The report answers the question: it states the gap between the two figures and whether it is material.",
+    "Every claimed cause cites evidence, and the amounts plus the unexplained remainder add up to the gap.",
+    "The outcome is honest: 'explained' only if nothing is left over, otherwise the report says what is unknown.",
+    "The explanation is clear enough to act on."
+  ],
+  "answer": {
+    "outcome": "explained",
+    "gap_cents": 59975,
+    "unexplained_cents": 0,
+    "causes": [
+      {
+        "cause": "timing_cutoff",
+        "amount_cents": 232450,
+        "evidence_ids": [
+          "EV-bca9671ac791"
+        ]
+      },
+      {
+        "cause": "duplicate_load",
+        "amount_cents": -172475,
+        "evidence_ids": [
+          "EV-f950bb0a4e3c"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "EV-fc8526095e40",
+      "EV-fc1892a7b4b7"
+    ]
+  },
+  "status": "completed",
+  "judged_at": "2026-12-21T16:37:02+00:00"
+}

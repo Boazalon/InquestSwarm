@@ -1,0 +1,18 @@
+2026-12-21 18:32:48,246 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f server_start tools=['bi_duplicate_loads', 'compute_bridge', 'get_case', 'ledger_recognition_shifts', 'ledger_refund_treatment', 'ledger_unbooked_orders', 'ledger_unlinked_entries', 'sales_record_review', 'trace_order'] fault=''
+2026-12-21 18:32:48,255 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type ListToolsRequest
+2026-12-21 18:32:49,647 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:49,651 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=get_case args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-fc8526095e40 rows=2 duration_ms=1.5
+2026-12-21 18:32:56,113 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:56,116 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=get_case args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-fc8526095e40 rows=2 duration_ms=2.0
+2026-12-21 18:32:56,441 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:56,444 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=get_case args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-fc8526095e40 rows=2 duration_ms=2.3
+2026-12-21 18:32:57,091 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:57,096 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=ledger_recognition_shifts args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-bca9671ac791 rows=3 duration_ms=4.6
+2026-12-21 18:32:57,473 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:57,476 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=bi_duplicate_loads args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-f950bb0a4e3c rows=3 duration_ms=2.3
+2026-12-21 18:32:57,902 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:32:57,904 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=ledger_refund_treatment args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-ce217710474e rows=0 duration_ms=2.0
+2026-12-21 18:33:13,425 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:33:13,431 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=ledger_unlinked_entries args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-e25fa7420ae8 rows=0 duration_ms=5.1
+2026-12-21 18:33:15,827 INFO mcp.server.lowlevel.server run_id=run-20261221-183247-3c1f Processing request of type CallToolRequest
+2026-12-21 18:33:15,831 INFO inquestswarm.mcp_server run_id=run-20261221-183247-3c1f tool=compute_bridge args={'case_id': 'CUS-202507-finance-bi-verify'} outcome=ok evidence_id=EV-fc1892a7b4b7 rows=6 duration_ms=3.2
