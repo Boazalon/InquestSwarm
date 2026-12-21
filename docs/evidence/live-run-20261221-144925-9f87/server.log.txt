@@ -1,0 +1,4 @@
+2026-12-21 14:49:26,172 INFO inquestswarm.mcp_server run_id=run-20261221-144925-9f87 server_start tools=['bi_duplicate_loads', 'compute_bridge', 'get_case', 'ledger_recognition_shifts', 'ledger_refund_treatment', 'ledger_unbooked_orders', 'ledger_unlinked_entries', 'sales_record_review', 'trace_order'] fault=''
+2026-12-21 14:49:26,180 INFO mcp.server.lowlevel.server run_id=run-20261221-144925-9f87 Processing request of type ListToolsRequest
+2026-12-21 14:49:27,461 INFO mcp.server.lowlevel.server run_id=run-20261221-144925-9f87 Processing request of type CallToolRequest
+2026-12-21 14:49:27,467 INFO inquestswarm.mcp_server run_id=run-20261221-144925-9f87 tool=get_case args={'case_id': 'INV-1001'} outcome=ok evidence_id=EV-ffe3bbfc6bd9 rows=2 duration_ms=3.6

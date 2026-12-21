@@ -8,15 +8,15 @@ repository: **compare this list with it before recording**. No item here is reco
 
 | # | Show | Where | State |
 |---|---|---|---|
-| R1, R2 | Five agents, each with its own instructions and tools | `workflow/registry.py`, `mcp_tools/access.py`, a live trace | **Missing** for `bi_analyst`: no live run in which it acted (S4) |
+| R1, R2 | Five agents, each with its own instructions and tools | `workflow/registry.py`, `mcp_tools/access.py`; `evidence/live-run-20261221-144807-b79d.md` (Lead, Finance, BI, Reviewer) and run 6 (Sales) | Ready **across two runs**. Say that no single run has all five |
 | R3 | A handoff resolved from the registry after a finding | log of run 1; comparison S1 `delegation` | Ready. Say that in the comparison the validator demanded the referral (all six runs) |
-| R4 | Two concurrent tasks with overlapping times | `evidence/live-run-20261221-105142-8f62.md` | Ready |
+| R4 | Two concurrent tasks with overlapping times | `evidence/live-run-20261221-144807-b79d.md` | Ready (finance and BI) |
 | R5 | Reviewer rejects, the analyst files version 2 | comparison S1 logs, both frameworks | Ready. Say that the flaw was injected on purpose |
 | R6 | MCP discovery and a tool the model chose | any live log: `mcp_discovery`, `tool_selected` | Ready |
-| R7 | The deterministic scorer, a pass and a failure | CLI output; comparison `summary.md` | Ready |
+| R7 | The deterministic scorer, a pass and a failure | `evidence/live-run-20261221-144807-b79d/cli-output.txt` (pass); comparison `summary.md` (failure) | Ready |
 | R8 | Langfuse trace: agents, model calls, handoffs, tools, result | Langfuse UI, trace IDs in the comparison `summary.md` | Student: open and capture |
 | R9 | Every attempt reserves the shared budget, retries too | run 4 log; `tests/test_budget.py` | Ready |
-| R10 | Controlled low-budget run that stops cleanly | — | **Missing**: controlled live run |
+| R10 | Controlled low-budget run that stops cleanly | `evidence/live-run-20261221-144925-9f87/cli-output.txt` | Ready |
 | R11 | Injected tool failure, the run degrades | `evidence/live-run-20261221-105142-8f62.md` | Ready |
 | R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI | Student: open and capture; compare the monitor with `monitoring/datadog/` |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
@@ -71,14 +71,27 @@ Source: `evidence/comparison/cmp-20261221-131646-aa03/`, the S1 LangGraph log.
 before recording; Datadog keeps logs only for its retention period. If either is gone, a new fault run is needed
 (`--fault ledger_recognition_shifts`), with approval.
 
-### 5. The named CLI from input to task check
+### 5. The named CLI from input to task check: **recommended main demonstration (S4)**
 
-The CLI is `inquestswarm`:
+The CLI is `inquestswarm`. The command for this case:
 
 ```bash
-uv run --env-file .env inquestswarm --case INV-1001
+uv run --env-file .env inquestswarm --case INV-1004
 ```
 
-Show in one take: the command and the case ID the user entered (or the menu choice), the run ID, the final report
-(outcome, causes, unexplained amount) and the `TASK SUCCESS` block with its five checks. **Missing:** no CLI output is
-stored in the repository, so this needs a live recording and an allowance.
+Stored output of the successful run: `evidence/live-run-20261221-144807-b79d/cli-output.txt`. Show, in this order:
+
+| Part | In the output |
+|---|---|
+| Input and run | `case INV-1004`, `Run ID: run-20261221-144807-b79d`, budget 30 |
+| Agents | `T1` finance and `T2` BI start together at 4.4 s |
+| Tools | `bi_duplicate_loads` gives -$1,724.75; `ledger_recognition_shifts` gives $2,324.50 |
+| Result | `explained`, gap $599.75 = $2,324.50 - $1,724.75, unexplained $0.00 |
+| Task check | `TASK SUCCESS: PASSED`, five checks |
+| Cost | 18/30 calls, 35,811 tokens, 34.0 s |
+
+The stored file holds the output, **not the typed command**. To show the user entering it, film a new live run (needs an
+approved allowance; its result may differ). Otherwise show the stored file and say that it is a recording of an earlier run.
+
+The sections above on handoff (run 6) and MCP use (comparison S1) stay: in S4 the only referral goes from finance back to
+finance, so do not use it to show a handoff between agents.

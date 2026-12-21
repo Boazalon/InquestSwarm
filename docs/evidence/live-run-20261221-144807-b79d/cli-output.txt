@@ -1,0 +1,119 @@
+
+Run ID: run-20261221-144807-b79d   case INV-1004   model openai/gpt-oss-120b   budget 30 model calls
+Logs: logs/run-20261221-144807-b79d.log   fault: none   controlled flaw: off
+Langfuse: Langfuse (https://cloud.langfuse.com)
+Datadog: logs and metrics to us5.datadoghq.com (service inquestswarm, env dev)
+
+[   0.0s] -                 run started for INV-1004 (model openai/gpt-oss-120b, budget 30 calls)
+[   1.4s] lead_investigator chose tool get_case(case_id=INV-1004)
+[   1.4s] lead_investigator get_case -> 2 row(s), $599.75, EV-7b692129a136
+[   4.4s] lead_investigator plan ready; hypotheses: Timing mismatch: finance recognizes on shipment date, BI on order date, causing gap; Refund treatment difference: finance nets refunds, BI may not subtract them; Scope inclusion: BI includes internal QA test orders excluded from finance; ETL duplication/filter issue: BI pipeline may miss or duplicate orders, lowering net revenue
+[   4.4s] lead_investigator delegates T1 to finance_analyst (plan): Explain recognized_net_revenue timing, shipment vs order dates, and any manual journal ent
+[   4.4s] lead_investigator delegates T2 to bi_analyst (plan): Does net_revenue include internal QA test orders and could ETL duplicate loads or filters 
+[   4.4s] finance_analyst   T1 started (plan, wave 1)
+[   4.4s] bi_analyst        T2 started (plan, wave 1)
+[   4.9s] finance_analyst   chose tool get_case(case_id=INV-1004)
+[   5.0s] finance_analyst   get_case -> 2 row(s), $599.75, EV-7b692129a136
+[   5.5s] bi_analyst        chose tool get_case(case_id=INV-1004)
+[   5.5s] bi_analyst        get_case -> 2 row(s), $599.75, EV-7b692129a136
+[   5.8s] finance_analyst   chose tool ledger_recognition_shifts(case_id=INV-1004)
+[   5.8s] finance_analyst   ledger_recognition_shifts -> 3 row(s), $2,324.50, EV-94949f111851
+[   6.5s] bi_analyst        chose tool bi_duplicate_loads(case_id=INV-1004)
+[   6.5s] bi_analyst        bi_duplicate_loads -> 3 row(s), -$1,724.75, EV-8b8c0da1bf08
+[   6.7s] finance_analyst   chose tool ledger_refund_treatment(case_id=INV-1004)
+[   6.7s] finance_analyst   ledger_refund_treatment -> 0 row(s), -, EV-1404cce222ca
+[   7.5s] finance_analyst   chose tool ledger_unbooked_orders(case_id=INV-1004)
+[   7.6s] finance_analyst   ledger_unbooked_orders -> 0 row(s), -, EV-430ca6474e27
+[   9.6s] bi_analyst        finding T2.1 v1: duplicate_load -$1,724.75
+[   9.6s] bi_analyst        T2 done after 5.229s
+[  11.0s] finance_analyst   finding T1.1 v1: timing_cutoff $2,324.50
+[  11.0s] finance_analyst   finding T1.2 v1: no cause -
+[  11.0s] finance_analyst   finding T1.3 v1: no cause -
+[  11.0s] finance_analyst   finding T1.4 v1: no cause -, refers to 'manual_journal_entries'
+[  11.0s] finance_analyst   referral R-T1.4v1: needs 'manual_journal_entries' (need to examine journal adjustments for July 2025)
+[  11.0s] finance_analyst   T1 done after 6.632s
+[  11.0s] lead_investigator registry lookup 'manual_journal_entries' -> ['finance_analyst']
+[  13.3s] lead_investigator delegates T3 to finance_analyst (referral) because of R-T1.4v1: needs 'manual_journal_entries', evidence EV-7b692129a136
+[  13.3s] finance_analyst   T3 started (referral, wave 2)
+[  15.0s] finance_analyst   chose tool ledger_unlinked_entries(case_id=INV-1004)
+[  15.1s] finance_analyst   ledger_unlinked_entries -> 0 row(s), -, EV-2692c26b5db1
+[  16.5s] finance_analyst   chose tool ledger_recognition_shifts(case_id=INV-1004)
+[  16.5s] finance_analyst   ledger_recognition_shifts -> 3 row(s), $2,324.50, EV-94949f111851
+[  17.6s] finance_analyst   chose tool ledger_refund_treatment(case_id=INV-1004)
+[  17.6s] finance_analyst   ledger_refund_treatment -> 0 row(s), -, EV-1404cce222ca
+[  18.6s] finance_analyst   chose tool ledger_unlinked_entries(case_id=INV-1004)
+[  18.6s] finance_analyst   ledger_unlinked_entries -> 0 row(s), -, EV-2692c26b5db1
+[  24.3s] finance_analyst   finding T3.1 v1: timing_cutoff $2,324.50
+[  24.3s] finance_analyst   finding T3.2 v1: no cause $599.75, refers to 'manual_journal_entries'
+[  24.3s] finance_analyst   referral R-T3.2v1: needs 'manual_journal_entries' (need to examine July 2025 manual adjustments)
+[  24.3s] finance_analyst   T3 done after 11.011s
+[  24.3s] lead_investigator referral R-T3.2v1 NOT repeated: R-T1.4v1 already asked 'manual_journal_entries' about EV-7b692129a136
+[  24.4s] evidence_reviewer compute_bridge -> 6 row(s), -, EV-89bf158f4611
+[  31.7s] evidence_reviewer accepted T1.1 v1
+[  31.7s] evidence_reviewer accepted T1.2 v1
+[  31.7s] evidence_reviewer accepted T1.3 v1
+[  31.7s] evidence_reviewer accepted T1.4 v1 as an observation, reservation: Claim speculates manual journals offset gap without supporting rows
+[  31.7s] evidence_reviewer accepted T2.1 v1
+[  31.7s] evidence_reviewer accepted T3.1 v1
+[  31.7s] evidence_reviewer accepted T3.2 v1
+[  34.0s] lead_investigator report ready: explained, unexplained $0.00
+[  34.0s] -                 run finished: completed, 18 model call(s), 35811 tokens, 34.0s
+
+==============================================================================
+INVESTIGATION REPORT   run run-20261221-144807-b79d   case INV-1004   status: COMPLETED
+==============================================================================
+Outcome: explained   gap A-B: $599.75   unexplained: $0.00
+  - timing_cutoff: $2,324.50   evidence EV-94949f111851
+  - duplicate_load: -$1,724.75   evidence EV-8b8c0da1bf08
+Case/bridge evidence: EV-7b692129a136, EV-89bf158f4611
+
+Duplicate load (-172,475 c) and timing‑cutoff (+232,450 c) net to the 59,975 c gap; bridge shows no residual.
+Limitation: No additional records were identified beyond those attributed.
+Limitation: T1.4 (observation without a cause claim), reviewer reservation: Claim speculates manual journals offset gap without supporting rows
+
+Agents and concurrency
+  T1   finance_analyst   wave 1    4.41s ->  11.04s (6.63s)  done
+  T2   bi_analyst        wave 1    4.41s ->   9.64s (5.23s)  done
+  T3   finance_analyst   wave 2   13.32s ->  24.33s (11.01s)  done
+  wave 1: T1, T2 ran CONCURRENTLY; wall time 6.63s vs 11.86s sum of task durations
+
+Delegation (discovery)
+  T1   -> finance_analyst   initial plan
+  T2   -> bi_analyst        initial plan
+  T3   -> finance_analyst   referral R-T1.4v1 (manual_journal_entries) triggered by EV-7b692129a136
+
+Findings and review
+  T1.1 v1 finance_analyst: timing_cutoff $2,324.50
+  T1.2 v1 finance_analyst: no cause -
+  T1.3 v1 finance_analyst: no cause -
+  T1.4 v1 finance_analyst: no cause -
+  T2.1 v1 bi_analyst: duplicate_load -$1,724.75
+  T3.1 v1 finance_analyst: timing_cutoff $2,324.50
+  T3.2 v1 finance_analyst: no cause $599.75
+  review 1: T1.1 v1 -> accept
+  review 1: T1.2 v1 -> accept
+  review 1: T1.3 v1 -> accept
+  review 1: T1.4 v1 -> accept
+  review 1: T2.1 v1 -> accept
+  review 1: T3.1 v1 -> accept
+  review 1: T3.2 v1 -> accept
+  revision rounds used: 0
+
+Model calls: 18/30 (denied: 0); replies cut off by the output limit: 0
+Tokens: prompt 28427, completion 7384 (reasoning 5937), total 35811
+Elapsed: 34.0s wall; model time 38.8s summed over calls (calls overlap)
+Tokens by agent:
+  bi_analyst          3 calls    5209 tokens     5.2s
+  evidence_reviewer   1 calls    4121 tokens     7.4s
+  finance_analyst    10 calls   21347 tokens    17.4s
+  lead_investigator   4 calls    5134 tokens     8.9s
+Langfuse trace: 2e3aee4a609dff55a3d7c3a2711f2461   (session id and trace name carry the run ID run-20261221-144807-b79d)
+
+TASK SUCCESS: PASSED
+  [x] outcome
+  [x] causes
+  [x] amounts
+  [x] evidence_refs
+  [x] no_unsupported_claims
+Datadog: 11 metric series, HTTP 202   (run run-20261221-144807-b79d; the run ID is a log attribute, never a metric tag)
+Datadog logs: 86 record(s) accepted

@@ -1,0 +1,52 @@
+
+Run ID: run-20261221-144925-9f87   case INV-1001   model openai/gpt-oss-120b   budget 2 model calls
+Logs: logs/run-20261221-144925-9f87.log   fault: none   controlled flaw: off
+Langfuse: Langfuse (https://cloud.langfuse.com)
+Datadog: logs and metrics to us5.datadoghq.com (service inquestswarm, env dev)
+
+[   0.0s] -                 run started for INV-1001 (model openai/gpt-oss-120b, budget 2 calls)
+[   1.3s] lead_investigator chose tool get_case(case_id=INV-1001)
+[   1.3s] lead_investigator get_case -> 2 row(s), $2,966.50, EV-ffe3bbfc6bd9
+[   4.9s] lead_investigator plan ready; hypotheses: Timing difference: sales uses order date, finance uses shipment/recognition date, causing revenue to be recorded in different periods.; Refund treatment mismatch: sales subtracts refunds by refund date, finance nets refunds at revenue recognition, leading to amount variance.; Scope discrepancy: sales excludes cancelled/internal test orders, finance may include them, inflating sales figure.; Manual journal entries: finance may have unrecorded adjustments or missing entries, reducing recognized revenue.
+[   4.9s] lead_investigator delegates T1 to sales_analyst (plan): Calculate net_sales for 2025‑01 using order scope (exclude cancelled/internal test) and re
+[   4.9s] lead_investigator delegates T2 to finance_analyst (plan): Determine recognized_net_revenue for 2025‑01 based on shipment dates, refund netting, and 
+[   4.9s] sales_analyst     T1 started (plan, wave 1)
+[   4.9s] sales_analyst     BUDGET EXHAUSTED (2/2 calls): stopping
+[   4.9s] sales_analyst     T1 budget_exhausted after 0.001s
+[   4.9s] finance_analyst   T2 started (plan, wave 1)
+[   4.9s] finance_analyst   BUDGET EXHAUSTED (2/2 calls): stopping
+[   4.9s] finance_analyst   T2 budget_exhausted after 0.001s
+[   4.9s] -                 run finished: budget_exhausted, 2 model call(s), 2584 tokens, 4.9s
+
+==============================================================================
+INVESTIGATION REPORT   run run-20261221-144925-9f87   case INV-1001   status: BUDGET_EXHAUSTED
+==============================================================================
+No conclusion was reached.
+Stopped: the shared model-call budget of 2 calls was used up before the investigation finished. No conclusion is reported.
+
+Agents and concurrency
+  T1   sales_analyst     wave 1    4.89s ->   4.90s (0.00s)  budget_exhausted
+  T2   finance_analyst   wave 1    4.90s ->   4.90s (0.00s)  budget_exhausted
+  wave 1: T1, T2 ran sequentially; wall time 0.00s vs 0.00s sum of task durations
+
+Delegation (discovery)
+  T1   -> sales_analyst     initial plan
+  T2   -> finance_analyst   initial plan
+
+Findings and review
+  revision rounds used: 0
+
+Failures
+  budget: sales_analyst T1 the shared model-call budget is used up
+  budget: finance_analyst T2 the shared model-call budget is used up
+
+Model calls: 2/2 (denied: 2); replies cut off by the output limit: 0
+Tokens: prompt 1545, completion 1039 (reasoning 830), total 2584
+Elapsed: 4.9s wall; model time 4.8s summed over calls (calls overlap)
+Tokens by agent:
+  lead_investigator   2 calls    2584 tokens     4.8s
+Langfuse trace: 3b8d90a6af0cd4ae5b400519e10961b7   (session id and trace name carry the run ID run-20261221-144925-9f87)
+
+TASK SUCCESS: NOT JUDGED (the run was cut off by the budget before reaching a conclusion)
+Datadog: 11 metric series, HTTP 202   (run run-20261221-144925-9f87; the run ID is a log attribute, never a metric tag)
+Datadog logs: 20 record(s) accepted
