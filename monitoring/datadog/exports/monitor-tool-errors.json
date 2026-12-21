@@ -1,0 +1,21 @@
+{
+	"id": 24881667,
+	"name": "InquestSwarm: MCP tool failures detected",
+	"type": "query alert",
+	"query": "sum(last_5m):sum:inquestswarm.tool.errors{service:inquestswarm}.as_count() > 0",
+	"message": "An MCP tool failed during an InquestSwarm investigation.\nCheck Datadog Logs using service:inquestswarm status:error.\nUse the run_id to locate the corresponding Langfuse trace.",
+	"tags": [],
+	"options": {
+		"thresholds": {
+			"critical": 0
+		},
+		"notify_audit": false,
+		"on_missing_data": "default",
+		"include_tags": false,
+		"evaluation_delay": 60,
+		"new_host_delay": 300
+	},
+	"priority": null,
+	"draft_status": "published",
+	"assets": []
+}

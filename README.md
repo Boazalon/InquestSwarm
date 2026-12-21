@@ -96,7 +96,7 @@ A tool failure can be injected on purpose with `--fault <tool>`.
 One run ID links the CLI output, the local logs, the Langfuse trace and the Datadog logs.
 
 - **[Langfuse](docs/observability.md):** agents, model calls, tool calls, handoffs, token usage and errors, with secrets redacted.
-- **[Datadog](docs/datadog.md):** logs and metrics sent at the end of a run, a [dashboard](monitoring/datadog/dashboard.json) and a [tool-failure monitor](monitoring/datadog/monitor-tool-errors.json), which was triggered in a live run with an injected fault.
+- **[Datadog](docs/datadog.md):** logs and metrics sent at the end of a run, a [dashboard](monitoring/datadog/dashboard.json) and a [tool-failure monitor](monitoring/datadog/monitor-tool-errors.json), which was triggered in a live run with an injected fault ([definitions exported from Datadog](monitoring/datadog/exports/)).
 
 ## Your own investigations
 

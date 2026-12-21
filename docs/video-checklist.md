@@ -25,7 +25,7 @@ experiments; how the logs help follow a run and diagnose a problem.
 | R9 | Every attempt reserves the shared budget, retries too | run 4 log; `tests/test_budget.py` | Ready |
 | R10 | Controlled low-budget run that stops cleanly | `evidence/live-run-20261221-144925-9f87/cli-output.txt` | Ready |
 | R11 | Injected tool failure, the run degrades | `evidence/live-run-20261221-105142-8f62.md` | Ready |
-| R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI | Student: open and capture; compare the monitor with `monitoring/datadog/` |
+| R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI; definitions in `monitoring/datadog/exports/` | Definitions exported and compared. Student: still capture the UI and the ALERT state |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
 
 ## Main demonstration: `run-20261221-184501-be21` (all five agents)

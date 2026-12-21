@@ -69,6 +69,8 @@ twice in `_log_failure` fails two tests; adding a `run_id` tag to a metric fails
 
 ## Definitions (exportable)
 
+The files below were **written by hand** (the tests check them). What actually exists in Datadog is in the next section.
+
 | File | Content |
 |---|---|
 | `monitoring/datadog/dashboard.json` | "InquestSwarm: runs, duration and tool errors": runs by final status (bars), runs in the period (number), run duration by status, tool errors by tool (bars), task verdict (bars); template variable `env` |
@@ -83,6 +85,37 @@ and from the documented query syntax; the full create-dashboard and create-monit
 complete official example was compared. The offline tests check the files are valid JSON, consistent with the code's metric and tag names,
 and free of run-ID tags; they cannot prove Datadog accepts them. If the import reports an error, the message names the field: fix the file
 and keep it in the repository, since it is the exportable definition.
+
+## Exported definitions (cloud)
+
+Exported from Datadog by the student on 2026-12-21 and stored byte for byte in `monitoring/datadog/exports/`
+(`dashboard.json`, `monitor-tool-errors.json`, `SHA256SUMS`, equal to the checksums of the downloaded files). **These are the
+submitted definitions.** A scan found no key, token, e-mail address, URL or local path. The monitor file contains its
+Datadog ID (`24881667`), which grants no access.
+
+**Dashboard: no difference in content.** Title, description, the five widgets, every query and the `env` variable equal
+`dashboard.json`. Datadog only added widget IDs and default fields (`notify_list`, `pause_auto_refresh`, `reflow_type`,
+`available_values`).
+
+**Monitor: same name, type, query and critical threshold** (`sum(last_5m):sum:inquestswarm.tool.errors{service:inquestswarm}.as_count() > 0`).
+It was created by hand, and differs from `monitor-tool-errors.json` in:
+
+| Field | Repository file | Datadog export | Meaning |
+|---|---|---|---|
+| `message` | separate alert and recovery texts, with `{{value}}` | one plain text: check the logs, use `run_id` to find the Langfuse trace | the same "An MCP tool failed" text is also shown on recovery |
+| `tags` | `service:inquestswarm`, `requirement:tool-failure` | none | the monitor cannot be filtered by these tags |
+| `include_tags` | `true` | `false` | tags are not added to the notification title |
+| missing data | `notify_no_data: false` | `on_missing_data: "default"` | a newer form of the setting; Datadog's default for this query type |
+| `require_full_window` | `false` | not exported | the value in effect is not visible in the export |
+| added by Datadog | | `id`, `new_host_delay`, `notify_audit`, `priority`, `draft_status: published`, `assets` | defaults and metadata |
+
+Neither version names a notification recipient, so the monitor changes state but sends nothing to anyone.
+
+**Checks on the exports** (run once, offline): the three definition tests for panels, run-ID tags and secrets pass. The monitor
+test stops at `notify_no_data`, a field the export does not have; the query, type and threshold it checks are equal.
+
+The export is the definition, not the state: it does not show the monitor in **Alert**, and it does not prove the monitor was
+unchanged since the alert of run `run-20261221-105142-8f62`.
 
 ## Manual setup (the student)
 
@@ -182,14 +215,15 @@ the monitor page in the **Alert** state with its query visible.
 | A cut-off run is `budget_exhausted` with zero tool errors, so R10 cannot trigger the monitor | end-to-end | `test_a_cut_off_run_counts_...` |
 | Dashboard has >= 3 panels on our metrics; the monitor queries only the tool-error metric; no run-ID filter or grouping; no secret | unit on the definition files | the last four tests |
 | Datadog accepts the logs and metrics; the dashboard JSON imports | **live, student-reported** (run 5: 11 series, 127 records, import succeeded) | `docs/evidence/live-run-20261220-190321-80ad.md` |
+| The dashboard and monitor exist in Datadog with the intended queries | **live, exported by the student** (2026-12-21) | `monitoring/datadog/exports/` |
 | The monitor triggers on the controlled tool failure | **live, student-observed** (run 6: ALERT at 10:53:27, one tool error) | `docs/evidence/live-run-20261221-105142-8f62.md` |
 
 ## Not verified / open
 
-- Whether the hand-made monitor matches `monitor-tool-errors.json`, and its recovery to OK. All UI observations are the student's; no screenshot is stored here.
+- The monitor's recovery to OK. All UI observations are the student's; no screenshot is stored here.
 - Whether the `status` attribute is mapped to the severity facet with the default pipeline (the official pipelines page lists `status`
   among the attributes Datadog reads as the log's status, and the status remapper accepts the names used here).
-- The create-monitor JSON schema (see the caveat above; the monitor was created by hand, not from the file); the dashboard JSON was accepted by the import.
+- Whether Datadog accepts `monitor-tool-errors.json` as written (the monitor was created by hand, not from the file); the dashboard JSON was accepted by the import.
 - Logs are sent after the run; a very long run keeps its records in memory until then (a 30-call run is about 100 records).
 - Student-offer terms may change; check the program page when you sign up.
 
