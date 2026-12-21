@@ -77,7 +77,7 @@ row sum; the bridge attributes exactly the same records to that kind), then an L
 the LLM can add a `revise`. A `revise` returns to the **same analyst** with the feedback; at most 2 rounds. In a revision the analyst
 may correct the finding with new evidence, turn it into `cause = null` plus a referral, or **withdraw** it (`withdrawn`: a new version that
 claims nothing, event `finding_withdrawn`, never reviewed again; the bridge gap it leaves re-opens through the normal coverage referral).
-If the rejection rested on a deterministic check, repeating the finding unchanged (same cause, amount, evidence) is refused at validation. In the last round a
+If the rejection rested on a deterministic check, repeating the finding unchanged (same cause, amount, evidence) is refused at validation; the revision prompt says so only in that case, and after a qualitative objection it offers to keep the finding. In the last round a
 finding with no deterministic problem is accepted with the reviewer's reservation recorded; a finding that still fails is
 `unresolved` and left out of the answer (reported as a limitation, status `degraded`).
 

@@ -20,3 +20,65 @@ repository: **compare this list with it before recording**. No item here is reco
 | R11 | Injected tool failure, the run degrades | `evidence/live-run-20261221-105142-8f62.md` | Ready |
 | R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI | Student: open and capture; compare the monitor with `monitoring/datadog/` |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
+
+## What each recording must show
+
+The examples are real values from stored logs. A screen recording of the files is possible for them; a **new live run
+needs an approved call allowance**.
+
+### 1. A handoff: the finding and what was transferred
+
+Source: `evidence/live-run-20261221-105142-8f62/run.log.txt`.
+
+| Step | Show |
+|---|---|
+| Finding | `finance_analyst` files `T2.1`: no cause, 296,650 cents, evidence `EV-ffe3bbfc6bd9`, referral `manual_journal_entries` |
+| Transferred | `delegation` to `finance_analyst` as task `T3`: the capability, the reason, the trigger evidence ID and a question about that evidence. The task prompt also holds the rendered evidence |
+| Result | `T3.1` raises the same referral again; it is dropped as a duplicate |
+
+A handoff between two different agents: comparison S1 `delegation` (`F1@v1`, `EV-4a01670d767f`, to
+`evidence_reviewer`). Say that there the validator demanded the referral.
+
+### 2. Two concurrent tasks: both results and the overlap
+
+Same log.
+
+| Task | Start to end (s) | Result |
+|---|---|---|
+| `T1` `sales_analyst` | 3.260 to 10.742 (7.5 s) | four observations, 58,900 + 124,950 + 45,075 + 67,725 = 296,650 cents, no cause |
+| `T2` `finance_analyst` | 3.266 to 9.629 (6.4 s) | `T2.1`: no cause, 296,650 cents, referral |
+
+Point at the overlap, **3.266 to 9.629 s**: the two `task_start` lines come before either `task_end`.
+
+### 3. An MCP tool: call, arguments, result and use
+
+Source: `evidence/comparison/cmp-20261221-131646-aa03/`, the S1 LangGraph log.
+
+| Step | Show |
+|---|---|
+| Tool and arguments | `ledger_recognition_shifts`, `{'case_id': 'INV-1001'}`, chosen by the model |
+| Result | `EV-4a01670d767f`, 4 rows, 296,650 cents |
+| Use | finding `F1` cites it; the reviewer's check compares the claimed amount with it, rejects the injected 297,650 and accepts 296,650 |
+
+### 4. Datadog failure logs and the matching Langfuse trace
+
+| Step | Show |
+|---|---|
+| Datadog Logs Explorer | `service:inquestswarm status:error @run_id:run-20261221-105142-8f62`: the failed `ledger_recognition_shifts` call |
+| Langfuse | session `run-20261221-105142-8f62`, trace `365281807b37ae9c3478bf3d420e1743`: the failed tool observation |
+
+**Student:** neither view is stored here, and arrival of this trace in the Langfuse UI was never reported. Check both
+before recording; Datadog keeps logs only for its retention period. If either is gone, a new fault run is needed
+(`--fault ledger_recognition_shifts`), with approval.
+
+### 5. The named CLI from input to task check
+
+The CLI is `inquestswarm`:
+
+```bash
+uv run --env-file .env inquestswarm --case INV-1001
+```
+
+Show in one take: the command and the case ID the user entered (or the menu choice), the run ID, the final report
+(outcome, causes, unexplained amount) and the `TASK SUCCESS` block with its five checks. **Missing:** no CLI output is
+stored in the repository, so this needs a live recording and an allowance.

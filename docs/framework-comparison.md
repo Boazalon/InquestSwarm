@@ -181,7 +181,7 @@ correct finding.** Both causes are in code and behaviour that the two frameworks
 
 **What this does not show:** that CrewAI is less accurate. There is one sample per cell, and a hosted model at
 temperature 0 is not deterministic. Whether CrewAI's wrapper text influenced the reviewer cannot be determined from
-this run. The full application uses the same prompts, so the flaw in step 5 applies to it too. It was **not** changed
+this run. The full application uses the same prompts, so the flaw in step 5 applied to it too (fixed later, §8.5). It was **not** changed
 after the measurement; the results above belong to revision `78b563b`.
 
 ### 8.3 The handoff was demanded by the validator in all six runs
@@ -199,6 +199,23 @@ never closed; its connection belonged to the event loop that `asyncio.run` had c
 it. It happens after a run has ended, and no model call failed, so the results are not affected. The application had the
 same defect. Fixed after the measurement: both runners now close the gateway inside the run's loop
 (`tests/test_client_cleanup.py`, real keep-alive HTTP on 127.0.0.1, failing before the fix).
+
+### 8.5 Fixes made after the comparison
+
+Everything in §8.1 to §8.4 describes revision `78b563b`. The results, logs, metrics and conclusions are unchanged and
+**nothing was rerun**, so the effect of these fixes on a real model is **not measured**. They are tested offline only
+(`tests/test_prompt_contracts.py`).
+
+| Fix | Before | After |
+|---|---|---|
+| Revision prompt (application and comparison) | always forbade repeating a rejected finding | forbids it only after a binding, deterministic rejection, as the validator does; otherwise offers to keep the finding |
+| Analyst system prompt (both) | "A rejected claim is not defended by repeating it" | the same sentence, limited to a deterministic rejection |
+| Comparison revision task | did not carry `binding` | carries it |
+| Comparison handoff contract | the reply format offered `referral: null` for any finding | `referral` is required when `cause` is not null, in the format and in the handoff instruction |
+| Comparison message for unknown referral evidence | suggested setting the referral to null | lists the evidence IDs that can be cited |
+
+The application's referral stays optional. A later comparison would be a new experiment with its own ID and is not
+comparable run for run with this one.
 
 ## 9. Limits of the comparison
 
