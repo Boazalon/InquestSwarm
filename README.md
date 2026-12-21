@@ -5,7 +5,7 @@ Governed Multi-Agent AI Investigation &amp; Evidence Verification
 
 ```
 uv sync --group comparison   # a bare `uv sync` removes the optional CrewAI group
-uv run python -m inquestswarm.synthetic.generate --db data/inquest.db --expected eval/expected.json
+uv run python -m inquestswarm.synthetic.generate --force    # build data/inquest.db; eval/expected.json is rewritten unchanged
 uv run pytest                                              # offline: no network, no API key
 uv run --env-file .env inquestswarm --case INV-1001 --budget 30   # real run: needs OPENROUTER_API_KEY, spends model calls
 uv run --group comparison --env-file .env python -m inquestswarm.evaluation.compare   # LangGraph vs CrewAI, up to 72 model calls
