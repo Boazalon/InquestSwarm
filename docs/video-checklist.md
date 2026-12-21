@@ -1,37 +1,59 @@
 # Video evidence checklist (R14)
 
 Built from the requirement rows in `requirements.md` and compared with PDF pp. 1, 8 and 11 on 2026-12-21. No item here is
-recorded yet.
+recorded yet. **Verified functionality is not a recorded demonstration:** the state column says what exists to be shown.
 
 Rules for the recording: 5–8 minutes, your own voice (no AI narration or text-to-speech), readable text, no keys or
-account details. A saved run may be used if you say it was recorded earlier. Set the Drive link to "Anyone with the link"
+account details. A saved run may be used if you say it was recorded earlier (p. 11 allows saved output when a provider is
+unavailable), but p. 8 asks to see the CLI launched and a task entered, so film at least one run. Set the Drive link to "Anyone with the link"
 and test it signed out.
 
 Also say (pp. 1, 11): why the task is useful and challenging; your process; one design decision; what happened in your
 experiments; how the logs help follow a run and diagnose a problem.
 
-`Ready` = the evidence exists and can be shown. `Student` = it exists in a UI and has to be opened or captured.
-`Missing` = it has not been produced; do not present it as done.
+`Ready` = the evidence exists and can be shown. `Recording day` = it still has to be produced or performed on camera;
+do not present it as done before that.
+
+## Recording-day tasks
+
+1. **Full-swarm controlled revision** (not yet run live; needs an approved allowance, about 20 to 30 calls). Show the
+   reviewer's feedback and version 2, and say that the flaw was injected on purpose. Film the launch: this run also
+   covers "launch the CLI and enter a task".
+
+   ```bash
+   uv run --env-file .env inquestswarm --case INV-1001 --controlled-flaw --model openai/gpt-oss-120b --budget 40
+   ```
+
+2. **Datadog filtering by `run_id`**, on screen: `service:inquestswarm status:error @run_id:run-20261221-105142-8f62`,
+   then the same run in Langfuse. Select a time range that includes 2026-12-21 10:51. If the logs are no longer
+   retained, a new `--fault` run is needed, with approval.
+
+## Captured evidence
+
+Kept locally in `InquestSwarm-video/`, outside the repository: screenshots (Datadog dashboard, all logs, the error log,
+monitor ALERT and recovery, Langfuse timeline, parallel agents and comparison traces) and cloud exports (Datadog
+definitions, Langfuse traces). Before showing any of them, crop the browser bookmarks, the account name and the API key
+UUID tag.
 
 | # | Show | Where | State |
 |---|---|---|---|
 | R1, R2 | Five agents, each with its own instructions and tools | `workflow/registry.py`, `mcp_tools/access.py`; `evidence/live-run-20261221-184501-be21.md` | Ready (all five in one run) |
 | R3 | A handoff resolved from the registry after a finding | log of run 1; comparison S1 `delegation` | Ready. Say that in the comparison the validator demanded the referral (all six runs) |
 | R4 | Two concurrent tasks with overlapping times | `evidence/live-run-20261221-144807-b79d.md` | Ready (finance and BI) |
-| R5 | Reviewer rejects, the analyst files version 2 | comparison S1 logs, both frameworks | Ready. Say that the flaw was injected on purpose |
+| R5 | Reviewer rejects, the analyst files version 2 | full swarm with `--controlled-flaw`; comparison S1 logs, both frameworks | **Recording day** for the full swarm. Comparison S1: Ready. Say that the flaw was injected on purpose |
 | R6 | MCP discovery and a tool the model chose | any live log: `mcp_discovery`, `tool_selected` | Ready |
 | R7 | The deterministic scorer, a pass and a failure | `evidence/live-run-20261221-144807-b79d/cli-output.txt` (pass); comparison `summary.md` (failure) | Ready |
-| R8 | Langfuse trace: agents, model calls, handoffs, tools, result | Langfuse UI, trace IDs in the comparison `summary.md` | Student: open and capture |
+| R8 | Langfuse trace: agents, model calls, handoffs, tools, result | Langfuse UI, trace IDs in this file and in the comparison `summary.md` | Ready: main, fault, low-budget and all six comparison traces seen in the UI |
 | R9 | Every attempt reserves the shared budget, retries too | run 4 log; `tests/test_budget.py` | Ready |
 | R10 | Controlled low-budget run that stops cleanly | `evidence/live-run-20261221-144925-9f87/cli-output.txt` | Ready |
 | R11 | Injected tool failure, the run degrades | `evidence/live-run-20261221-105142-8f62.md` | Ready |
-| R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI; definitions in `monitoring/datadog/exports/` | Definitions exported and compared. Student: still capture the UI and the ALERT state |
+| R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI and screenshots; definitions in `monitoring/datadog/exports/` | Ready: 398 logs with one tool error, ALERT 10:53:27, OK 10:58:27, definitions exported. **Recording day:** filter by `@run_id` |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
 
 ## Main demonstration: `run-20261221-184501-be21` (all five agents)
 
 A successful live run exists. Use its saved output and trace, and **say that it was recorded earlier** (p. 11 allows saved
-output when a provider is unavailable; a new live take is optional and costs model calls, and may turn out differently).
+output when a provider is unavailable; a new live take of this case costs model calls and may turn out differently).
 
 | Show | Where |
 |---|---|
@@ -48,7 +70,7 @@ amounts are right; code checks amounts and coverage, not wording.
 This run does **not** show two items, so take them from the sections below: a handoff **between different agents** (its
 referrals go from an agent back to itself) and a **revision** after feedback.
 
-Student: open the Langfuse trace and Datadog for this run ID and check they arrived before recording.
+The Langfuse trace of this run was seen in the UI and its logs appear in Datadog Log Explorer (student, 2026-12-21).
 
 ## What each recording must show
 
@@ -96,9 +118,8 @@ Source: `evidence/comparison/cmp-20261221-131646-aa03/`, the S1 LangGraph log.
 | Datadog Logs Explorer | `service:inquestswarm status:error @run_id:run-20261221-105142-8f62`: the failed `ledger_recognition_shifts` call |
 | Langfuse | session `run-20261221-105142-8f62`, trace `365281807b37ae9c3478bf3d420e1743`: the failed tool observation |
 
-**Student:** neither view is stored here, and arrival of this trace in the Langfuse UI was never reported. Check both
-before recording; Datadog keeps logs only for its retention period. If either is gone, a new fault run is needed
-(`--fault ledger_recognition_shifts`), with approval.
+Both views were checked by the student on 2026-12-21 (Log Explorer showed exactly one `status:error` log, with this
+`run_id`; the trace was viewed and exported). The `@run_id` filter itself has not been used yet: recording-day task 2.
 
 ### 5. Fallback: a stored predefined run (S4, four agents)
 
