@@ -15,7 +15,7 @@ experiments; how the logs help follow a run and diagnose a problem.
 
 | # | Show | Where | State |
 |---|---|---|---|
-| R1, R2 | Five agents, each with its own instructions and tools | `workflow/registry.py`, `mcp_tools/access.py`; `evidence/live-run-20261221-144807-b79d.md` (Lead, Finance, BI, Reviewer) and run 6 (Sales) | Ready **across two runs**. Say that no single run has all five |
+| R1, R2 | Five agents, each with its own instructions and tools | `workflow/registry.py`, `mcp_tools/access.py`; `evidence/live-run-20261221-184501-be21.md` | Ready (all five in one run) |
 | R3 | A handoff resolved from the registry after a finding | log of run 1; comparison S1 `delegation` | Ready. Say that in the comparison the validator demanded the referral (all six runs) |
 | R4 | Two concurrent tasks with overlapping times | `evidence/live-run-20261221-144807-b79d.md` | Ready (finance and BI) |
 | R5 | Reviewer rejects, the analyst files version 2 | comparison S1 logs, both frameworks | Ready. Say that the flaw was injected on purpose |
@@ -28,19 +28,27 @@ experiments; how the logs help follow a run and diagnose a problem.
 | R12 | Datadog logs, metrics, dashboard, monitor in ALERT | Datadog UI | Student: open and capture; compare the monitor with `monitoring/datadog/` |
 | R13 | The same three cases in LangGraph and CrewAI, table and differences | `framework-comparison.md` §8 | Ready. Show the CrewAI S3 failure and its cause, not only the passes |
 
-## Main take: your own input, all five agents
+## Main demonstration: `run-20261221-184501-be21` (all five agents)
 
-```bash
-uv run --env-file .env inquestswarm --month 2025-07 --sources finance bi --verify-orders --model openai/gpt-oss-120b
-```
+A successful live run exists. Use its saved output and trace, and **say that it was recorded earlier** (p. 11 allows saved
+output when a provider is unavailable; a new live take is optional and costs model calls, and may turn out differently).
 
-**The enforced verification has not been run live; needs an approved call allowance.** The one earlier live attempt
-(`evidence/live-run-20261221-183247-3c1f.md`) skipped it, before the fix. Show: the banner, the success criteria, the agents and what each
-is responsible for, the report, your y/n answer and the recorded judgment. Check that "Source verification" says
-`PERFORMED` and that "Tokens by agent" lists all five. If it says `NOT PERFORMED`, the run failed: say so.
+| Show | Where |
+|---|---|
+| Banner, success criteria, input `CUS-202507-finance-bi-verify` | `evidence/live-run-20261221-184501-be21/cli-output.txt` |
+| What each of the five agents is responsible for | same output, "Tokens by agent"; README "The agents" |
+| Three tasks overlapping (22.38 s wall, 47.70 s summed) | "Agents and concurrency"; Langfuse trace `ed55a0d3f0859c7bec6d61a22ff45de5` |
+| MCP call, arguments, result, use | Sales `sales_record_review`, `EV-317631e0018c`, then "Source verification" |
+| Gap $599.75 = $2,324.50 - $1,724.75, unexplained $0.00 | report |
+| Criteria, your judgment, `TASK SUCCESS: PASSED` | end of the output; `judgment.json` |
 
-From the same run, open the Langfuse trace (p. 8): two overlapping tasks, the finding that led to a handoff and what the
-next agent received, and the MCP call with its arguments, result and use.
+Say aloud (a real limitation): `T1.3` and `T1.4` call two orders refunds. **They are duplicate BI loads, not refunds.** The
+amounts are right; code checks amounts and coverage, not wording.
+
+This run does **not** show two items, so take them from the sections below: a handoff **between different agents** (its
+referrals go from an agent back to itself) and a **revision** after feedback.
+
+Student: open the Langfuse trace and Datadog for this run ID and check they arrived before recording.
 
 ## What each recording must show
 

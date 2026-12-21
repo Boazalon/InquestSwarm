@@ -126,6 +126,18 @@ The two causes have opposite signs, so the net gap is smaller than either one. T
 
 This is one stored run, not a success rate: [summary](docs/evidence/live-run-20261221-144807-b79d.md), [full CLI output](docs/evidence/live-run-20261221-144807-b79d/cli-output.txt).
 
+### All five agents on a user-defined case
+
+The same month and sources, run as a custom investigation with `--verify-orders`:
+
+```bash
+uv run --env-file .env inquestswarm --month 2025-07 --sources finance bi --verify-orders --model openai/gpt-oss-120b --budget 40
+```
+
+All five agents acted. The same two causes reconciled the $599.75 gap with nothing left over, the Sales Analyst's check covered all six differing orders, and the user judged the report as meeting the criteria (26 of 40 calls, 63,072 tokens, 66.2 s).
+
+The run is not flawless: two Sales findings wrongly describe duplicated orders as refunds (the amounts are correct). Code verifies amounts and coverage, not the wording of a claim. [Summary and limitations](docs/evidence/live-run-20261221-184501-be21.md), [full CLI output](docs/evidence/live-run-20261221-184501-be21/cli-output.txt).
+
 ## LangGraph vs CrewAI
 
 The same two-agent workflow (Finance Analyst and Evidence Reviewer) was implemented in both frameworks with shared prompts, model (`gpt-oss-120b`), tools and budget, and run live on three cases.

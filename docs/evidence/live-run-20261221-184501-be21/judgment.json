@@ -1,0 +1,61 @@
+{
+  "run_id": "run-20261221-184501-be21",
+  "case_id": "CUS-202507-finance-bi-verify",
+  "verdict": "passed",
+  "judged_by": "user",
+  "reason": "the user judged that all criteria are met",
+  "criteria": [
+    "The report answers the question: it states the gap between the two figures and whether it is material.",
+    "Every claimed cause cites evidence, and the amounts plus the unexplained remainder add up to the gap.",
+    "The outcome is honest: 'explained' only if nothing is left over, otherwise the report says what is unknown.",
+    "The explanation is clear enough to act on."
+  ],
+  "answer": {
+    "outcome": "explained",
+    "gap_cents": 59975,
+    "unexplained_cents": 0,
+    "causes": [
+      {
+        "cause": "timing_cutoff",
+        "amount_cents": 232450,
+        "evidence_ids": [
+          "EV-bca9671ac791"
+        ]
+      },
+      {
+        "cause": "duplicate_load",
+        "amount_cents": -172475,
+        "evidence_ids": [
+          "EV-f950bb0a4e3c"
+        ]
+      }
+    ],
+    "evidence_ids": [
+      "EV-fc8526095e40",
+      "EV-fc1892a7b4b7"
+    ]
+  },
+  "status": "completed",
+  "source_verification": {
+    "performed": true,
+    "detail": "all 6 differing orders were checked against the sales records",
+    "finding_ids": [
+      "T1.1 v1",
+      "T1.2 v1",
+      "T1.3 v1",
+      "T1.4 v1"
+    ],
+    "evidence_ids": [
+      "EV-317631e0018c",
+      "EV-38148e391df1",
+      "EV-b77ab52738e5"
+    ],
+    "claims": [
+      "ORD-202506-0026 counted 75050\u202fcents, completed, not test",
+      "ORD-202506-0027 counted 134900\u202fcents, completed, not test",
+      "ORD-202507-0021 counted -48900\u202fcents (refund), completed, not test",
+      "ORD-202507-0022 counted -92500\u202fcents (refund), completed, not test"
+    ]
+  },
+  "judged_at": "2026-12-21T16:48:05+00:00"
+}
