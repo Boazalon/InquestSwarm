@@ -66,7 +66,11 @@ class ScriptedAgents:
                  finance_withdraws: bool = False, finance_repeats: bool = False, reviewer_invents: bool = False,
                  reviewer_invents_stubborn: bool = False, claim_suffix: str = "",
                  report_always_explained: bool = False, reviewer_needs_rows: bool = False,
-                 refer_for_review: str | None = None) -> None:
+                 refer_for_review: str | None = None, sales_skips_check: bool = False,
+                 sales_traces: list[str] | None = None) -> None:
+        # sales_skips_check: sales answers without looking at any order record; sales_traces: it traces these orders one
+        # by one instead of running the sales review
+        self.sales_skips_check, self.sales_traces = sales_skips_check, sales_traces
         # refer_for_review: finance hands every cause claim on to whoever publishes this capability (the two-agent comparison)
         self.refer_for_review = refer_for_review
         # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
@@ -114,8 +118,6 @@ class ScriptedAgents:
             return say("I will think about it")
         sources = [r["values"]["source"] for r in results[0]["sample_rows"] if r["observation"] == "reported_figure"]
         agents = self.plan_override or [SOURCE_AGENT[s] for s in sources]
-        if "original sales records" in results[0]["summary"]:  # the user asked for an independent check of the source
-            agents = list(dict.fromkeys([*agents, "sales_analyst"]))
         return say_json({"hypotheses": ["timing", "scope", "refunds"],
                          "delegations": [{"agent": a, "question": f"Investigate case {case_id} from your system's view."}
                                          for a in agents]})
@@ -183,9 +185,20 @@ class ScriptedAgents:
 
     # --- specialists --------------------------------------------------------------------------------
 
+    def _sales_without_review(self, body):
+        seen = [r["evidence_id"] for r in tool_results(body) if "error" not in r]
+        remaining = (self.sales_traces or [])[len(called(body)):]
+        if remaining:
+            return call_tools(*[("trace_order", {"order_id": o}) for o in remaining[:3]])
+        claim = "traced the order records" if seen else "the sales figure looks plausible"
+        return say_json({"summary": "sales done", "findings": [{"cause": None, "claim": claim, "amount_cents": None,
+                                                               "evidence_ids": seen, "confidence": "medium", "referral": None}]})
+
     def _investigate(self, body, role):
         case_id = re.search(CASE_ID_RE, user_text(body)).group(0)
         done = called(body)
+        if role == "sales_analyst" and (self.sales_skips_check or self.sales_traces is not None):
+            return self._sales_without_review(body)
         todo = [t for t in TOOLS[role] if t not in done]
         if role == "finance_analyst" and self.finance_tries and self.finance_tries not in done:
             return call_tools((self.finance_tries, {"case_id": case_id}))

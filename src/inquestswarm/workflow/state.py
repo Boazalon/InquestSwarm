@@ -133,6 +133,7 @@ class Task(BaseModel):
     prior_finding_key: str | None = None
     feedback: str | None = None
     binding: bool = False  # revision only: the rejection rested on a deterministic check, not only on the critique
+    verification: bool = False  # the source verification the user required (workflow/source_check.py)
 
 
 class TaskTiming(BaseModel):

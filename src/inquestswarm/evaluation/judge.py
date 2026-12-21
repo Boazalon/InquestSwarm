@@ -28,6 +28,9 @@ def without_answer(result: InvestigationResult) -> Judgment | None:
         return Judgment("not_judged", reason="the run was cut off by the budget before reaching a conclusion")
     if result.answer is None:
         return Judgment("failed", reason="the run produced no answer")
+    check = getattr(result, "source_verification", None)  # comparison results have no user requirements
+    if check is not None and not check.performed:
+        return Judgment("failed", reason=f"the requested source verification was not performed: {check.detail}")
     return None
 
 

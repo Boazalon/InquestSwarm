@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 from collections.abc import Callable
+from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -51,6 +52,7 @@ def judge_by_user(result: InvestigationResult, *, say: Callable[[str], None], in
             judgment = Judgment("not_judged", reason="no judgment was given")
     record = {"run_id": result.run_id, "case_id": result.case_id, "verdict": judgment.verdict, "judged_by": judged_by,
               "reason": judgment.reason, "criteria": list(CRITERIA), "answer": result.answer, "status": result.status,
+              "source_verification": asdict(result.source_verification) if result.source_verification else None,
               "judged_at": datetime.now(UTC).isoformat(timespec="seconds")}
     path = record_dir / f"{result.run_id}.judgment.json"
     path.write_text(json.dumps(record, indent=2) + "\n")

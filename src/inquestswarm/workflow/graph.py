@@ -33,9 +33,10 @@ from inquestswarm.llm import BudgetExhausted, ModelCallFailed, ModelGateway, Usa
 from inquestswarm.mcp_tools.access import ROLE_TOOLS
 from inquestswarm.mcp_tools.client import McpToolbox, ToolCallFailed
 from inquestswarm.mcp_tools.evidence import Evidence
+from inquestswarm.mcp_tools.reconcile import requires_source_verification
 from inquestswarm.observability import Tracer
 from inquestswarm.policy import MATERIALITY_CENTS
-from inquestswarm.workflow import prompts
+from inquestswarm.workflow import prompts, source_check
 from inquestswarm.workflow.answer import assemble_answer, default_outcome, settle_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
 from inquestswarm.workflow.node_tracing import traced
@@ -132,6 +133,7 @@ class InvestigationResult:
     elapsed_s: float = 0.0  # wall time of the run
     notes: list[str] = field(default_factory=list)
     tool_errors: dict[str, int] = field(default_factory=dict)  # failed MCP calls per discovered tool (0 for a healthy tool)
+    source_verification: source_check.SourceVerification | None = None  # set only when the user required the check
 
     @property
     def concurrency(self) -> list[WaveTiming]:
@@ -184,10 +186,16 @@ class InvestigationWorkflow:
                 "budget_exhausted": False, "status": "running", "answer": None, "narrative": "", "verification": []}
             final = await self.graph.ainvoke(initial, {"recursion_limit": 80})
             findings = sorted(final["findings"].values(), key=lambda f: (f.finding_id, f.version))
+            status, limitations = final["status"], final.get("limitations", [])
+            verification = self._source_verification(case_id, final)
+            if verification is not None and not verification.performed and status != "budget_exhausted":
+                status = "failed"  # a run that skipped what the user required did not complete successfully
+                limitations = [*limitations, f"the requested source verification was not performed: {verification.detail}"]
             budget = self.gateway.budget
             result = InvestigationResult(
-                run_id=self.run_id, case_id=case_id, status=final["status"], answer=final["answer"],
-                narrative=final["narrative"], limitations=final.get("limitations", []), verification=final["verification"],
+                run_id=self.run_id, case_id=case_id, status=status, answer=final["answer"],
+                source_verification=verification,
+                narrative=final["narrative"], limitations=limitations, verification=final["verification"],
                 findings=findings, reviews=final["reviews"], referrals=final["referrals"], tasks=final["tasks"],
                 timings=final["timings"], failures=final["failures"], trace=self.emit.events,
                 evidence=evidence_registry(final["evidence"]), budget_used=budget.used, budget_limit=budget.limit,
@@ -199,6 +207,17 @@ class InvestigationWorkflow:
                            total_tokens=result.usage.total_tokens, elapsed_s=round(result.elapsed_s, 1))
             trace.finish(self._run_summary(result), level=_RUN_LEVEL.get(result.status), message=result.status)
             return result
+
+    def _source_verification(self, case_id: str, final: InvestigationState) -> source_check.SourceVerification | None:
+        if not requires_source_verification(case_id):
+            return None
+        review = final["reviews"][-1] if final["reviews"] else None
+        registry = evidence_registry(final["evidence"])
+        bridge = registry.get(review.bridge_evidence_id) if review and review.bridge_evidence_id else None
+        result = source_check.check(final["tasks"], final["findings"], final["reviews"], registry, bridge)
+        self.emit.emit("source_verification", agent=source_check.AGENT, performed=result.performed, detail=result.detail,
+                       findings=result.finding_ids, evidence=result.evidence_ids)
+        return result
 
     @staticmethod
     def _run_summary(result: InvestigationResult) -> dict[str, Any]:
@@ -310,8 +329,15 @@ class InvestigationWorkflow:
             self.emit.emit("plan_ready", agent="lead_investigator", task_id="plan", hypotheses=plan.hypotheses)
             delegations = [(d.agent, d.question) for d in plan.delegations]
         tasks: list[Task] = []
-        for agent, question in dict(delegations).items():  # one task per agent
-            task = Task(task_id=f"T{len(tasks) + 1}", agent=agent, question=question, origin="plan", wave=1)
+        by_agent = dict(delegations)  # one task per agent
+        required = requires_source_verification(case_id)
+        if required:  # the user's requirement does not depend on the Lead remembering it
+            if source_check.AGENT not in by_agent:
+                self.emit.emit("required_delegation", agent="lead_investigator", to=source_check.AGENT)
+            by_agent[source_check.AGENT] = f"{source_check.TASK_TEXT} {by_agent.get(source_check.AGENT, '')}".strip()
+        for agent, question in by_agent.items():
+            task = Task(task_id=f"T{len(tasks) + 1}", agent=agent, question=question, origin="plan", wave=1,
+                        verification=required and agent == source_check.AGENT)
             tasks.append(task)
             self.emit.emit("delegation", agent="lead_investigator", task_id=task.task_id, to=agent, origin="plan",
                            question=question)
@@ -331,6 +357,16 @@ class InvestigationWorkflow:
         referrals: dict[str, ReferralRecord] = {}
         failures: list[Failure] = []
         exhausted = False
+        check_answer = partial(specialist_validator, allowed_causes=observable_causes(task.agent), prior=payload["prior"],
+                               revising=payload["prior"] is not None, binding=task.binding)
+
+        def validator(output: SpecialistOutput, known: set[str]) -> None:
+            check_answer(output, known)
+            if task.verification:
+                own = {i: s.evidence for i, s in record.evidence.items()}
+                if problem := source_check.answer_problem(output.findings, own):
+                    raise ValueError(problem)
+
         try:
             out = await self.runtime.run(
                 agent=task.agent, task_id=task.task_id, phase="investigate",
@@ -338,9 +374,7 @@ class InvestigationWorkflow:
                 user=prompts.specialist_user(task, payload["case_id"], trigger=payload["trigger"], prior=payload["prior"]),
                 schema=SpecialistOutput, record=record, role=self.roles[task.agent],
                 tool_names=tuple(sorted(ROLE_TOOLS[task.agent])),
-                validator=partial(specialist_validator, allowed_causes=observable_causes(task.agent),
-                                  prior=payload["prior"], revising=payload["prior"] is not None,
-                                  binding=task.binding),
+                validator=validator,
                 known_ids=set(payload["known_ids"]))
             findings, referrals = self._build_findings(task, out, payload["prior"])
         except BudgetExhausted:

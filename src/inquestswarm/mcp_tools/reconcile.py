@@ -88,6 +88,12 @@ def custom_case_id(period: str, a: str, b: str, *, verify_orders: bool = False) 
     return f"CUS-{period.replace('-', '')}-{a}-{b}" + ("-verify" if verify_orders else "")
 
 
+def requires_source_verification(case_id: str) -> bool:
+    """The user asked for the order records to be checked: binding for the workflow."""
+    match = CUSTOM_CASE.match(case_id)
+    return match is not None and match.group(5) is not None
+
+
 def available_periods(conn: sqlite3.Connection) -> list[str]:
     """Months for which every supported source has published a figure."""
     return [r["period"] for r in conn.execute(

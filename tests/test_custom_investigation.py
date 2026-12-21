@@ -158,17 +158,67 @@ def test_the_menu_defines_a_new_investigation_and_rejects_bad_entries(db, tmp_pa
     assert judgment_record(tmp_path)["case_id"] == "CUS-202507-finance-bi-verify"
 
 
-def test_requested_source_verification_lets_all_five_agents_act(db, tmp_path, fake_gateway):
-    """The scripted Lead adds the Sales Analyst only when the case brief asks for that check."""
-    code, text = run_cli(db, tmp_path, [*CUSTOM, "--verify-orders"], fake_gateway(), inputs=["y"])
-    acted = set(re.findall(r"(\w+)\s+\d+ calls", text.split("Tokens by agent")[1]))
-    assert code == 0 and acted == {"lead_investigator", "sales_analyst", "finance_analyst", "bi_analyst", "evidence_reviewer"}
-    assert "chose tool sales_record_review" in text
+# --- the requested source verification is binding --------------------------------------------------
+
+VERIFY = [*CUSTOM, "--verify-orders"]
+FIVE = {"lead_investigator", "sales_analyst", "finance_analyst", "bi_analyst", "evidence_reviewer"}
+
+
+def acted(text: str) -> set[str]:
+    return set(re.findall(r"(\w+)\s+\d+ calls", text.split("Tokens by agent")[1]))
+
+
+def differing_orders(db: Path) -> list[str]:
+    conn = reconcile.open_readonly(db)
+    try:
+        return [r.order_id for r in reconcile.bridge_evidence(conn, "CUS-202507-finance-bi").rows if r.order_id]
+    finally:
+        conn.close()
+
+
+def test_the_requested_verification_runs_even_when_the_lead_leaves_sales_out(db, tmp_path, fake_gateway):
+    """Live run run-20261221-183247-3c1f: the Lead delegated to finance and BI only and the run reported success."""
+    code, text = run_cli(db, tmp_path, VERIFY, fake_gateway(), inputs=["y"])
+    assert code == 0 and acted(text) == FIVE and "chose tool sales_record_review" in text
+    assert "the Lead left out the verification you asked for" in text
+    section = text.split("Source verification (requested by you)")[1].split("Agents and concurrency")[0]
+    assert "PERFORMED" in section and "NOT PERFORMED" not in section and re.search(r"T\d+\.1 v1", section)
+    finding = re.search(r"(T\d+\.1) v1 sales_analyst", text).group(1)
+    assert f"{finding} v1 -> accept" in text  # the reviewer saw it
+    record = judgment_record(tmp_path)
+    assert record["source_verification"]["performed"] is True and f"{finding} v1" in record["source_verification"]["finding_ids"]
+
+
+def test_tracing_every_differing_order_is_also_a_verification(db, tmp_path, fake_gateway):
+    """The requirement fixes what must be checked, not which tool the Sales Analyst chooses."""
+    code, text = run_cli(db, tmp_path, VERIFY, fake_gateway(ScriptedAgents(sales_traces=differing_orders(db))), inputs=["y"])
+    assert code == 0 and "chose tool trace_order" in text and "chose tool sales_record_review" not in text
+    assert "NOT PERFORMED" not in text
+
+
+@pytest.mark.parametrize(("agents", "extra"), [
+    ({"sales_skips_check": True}, []),                      # no order record looked at
+    ({"sales_traces": "first"}, []),                        # only one of the differing orders
+    ({}, ["--fault", "sales_record_review"]),               # the tool is down and nothing replaces it
+])
+def test_a_skipped_verification_is_never_reported_as_success(db, tmp_path, fake_gateway, agents, extra):
+    if agents.get("sales_traces") == "first":
+        agents = {"sales_traces": differing_orders(db)[:1]}
+    code, text = run_cli(db, tmp_path, [*VERIFY, *extra], fake_gateway(ScriptedAgents(**agents)), inputs=["y"])
+    assert code == 1 and "NOT PERFORMED" in text and "status: FAILED" in text
+    assert "TASK SUCCESS: FAILED" in text and "meet all the criteria" not in text
+    record = judgment_record(tmp_path)
+    assert record["verdict"] == "failed" and record["judged_by"] == "system"
+
+
+def test_a_budget_cut_before_the_verification_is_reported_as_not_performed(db, tmp_path, fake_gateway):
+    code, text = run_cli(db, tmp_path, [*VERIFY, "--budget", "3"], fake_gateway(), inputs=["y"])
+    assert code == 3 and "NOT PERFORMED" in text and "status: BUDGET_EXHAUSTED" in text
 
 
 def test_without_the_request_the_sales_analyst_is_not_forced_in(db, tmp_path, fake_gateway):
     _, text = run_cli(db, tmp_path, CUSTOM, fake_gateway(ScriptedAgents(no_referrals=True)), inputs=["y"])
-    assert "sales_analyst" not in text.split("Tokens by agent")[1]
+    assert "sales_analyst" not in acted(text) and "Source verification" not in text
 
 
 def test_the_project_name_is_in_the_banner_and_the_help(db, tmp_path, fake_gateway, capsys):

@@ -28,6 +28,8 @@ def format_event(e: TraceEvent) -> str | None:
         "plan_ready": f"plan ready; hypotheses: {'; '.join(d.get('hypotheses') or [])}",
         "plan_fallback": f"PLAN FALLBACK: could not plan, using the case's source analysts {d.get('agents')}",
         "bootstrap_case": "read the case brief on the lead's behalf",
+        "required_delegation": f"the Lead left out the verification you asked for; delegating it to {d.get('to')} by rule",
+        "source_verification": f"source verification {'performed' if d.get('performed') else 'NOT PERFORMED'}: {d.get('detail')}",
         "delegation": (f"delegates {e.task_id} to {d.get('to')} ({d.get('origin')})"
                        + (f" because of {d.get('referral')}: needs '{d.get('capability')}', evidence {d.get('trigger_evidence')}"
                           if d.get("referral") else f": {str(d.get('question'))[:90]}")),
@@ -85,6 +87,13 @@ def render_report(r: InvestigationResult) -> str:
         out.append(f"Limitation: {text}")
     for text in r.verification:
         out.append(f"VERIFICATION PROBLEM: {text}")
+
+    if (check := r.source_verification) is not None:
+        out += ["", "Source verification (requested by you)",
+                f"  {'PERFORMED' if check.performed else 'NOT PERFORMED'}: {check.detail}"]
+        out += [f"  {finding} {claim}" for finding, claim in zip(check.finding_ids, check.claims)]
+        if check.evidence_ids:
+            out.append(f"  order evidence: {', '.join(check.evidence_ids)}")
 
     out += ["", "Agents and concurrency"]
     for t in r.timings:
