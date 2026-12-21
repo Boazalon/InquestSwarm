@@ -1,0 +1,746 @@
+{
+  "comparison_id": "cmp-20261221-131646-aa03",
+  "label": "live",
+  "started_at": "2026-12-21T11:16:46+00:00",
+  "conditions": {
+    "model": "openai/gpt-oss-120b",
+    "budget_per_run": 12,
+    "max_output_tokens": 1400,
+    "temperature": 0.0,
+    "max_revision_rounds": 1,
+    "max_repairs": 1,
+    "max_task_steps": 5,
+    "gateway_attempts_per_call": 2,
+    "database": "inquest.db",
+    "git_revision": "78b563b",
+    "versions": {
+      "langgraph": "1.3.5",
+      "crewai": "1.15.54",
+      "openai": "2.54.0",
+      "mcp": "1.30.0"
+    },
+    "tracing": "langfuse"
+  },
+  "runs": [
+    {
+      "scenario": "S1",
+      "case_id": "INV-1001",
+      "framework": "langgraph",
+      "run_id": "cmp-20261221-131646-aa03-S1-langgraph",
+      "trace_id": "4444e090780d5fdd1a3eede42c48b9a4",
+      "controlled_flaw": true,
+      "flaw_injected": true,
+      "status": "completed",
+      "error": "",
+      "task_success": "passed",
+      "judgment": "all five checks passed",
+      "calls": 10,
+      "denied_calls": 0,
+      "successful_calls": 10,
+      "prompt_tokens": 18194,
+      "completion_tokens": 2415,
+      "reasoning_tokens": 1627,
+      "total_tokens": 20609,
+      "truncated_replies": 0,
+      "model_seconds": 14.41,
+      "elapsed_s": 14.64,
+      "revisions": 1,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "Verify the timing_cutoff claim using the provided evidence",
+          "evidence_id": "EV-4a01670d767f",
+          "finding_key": "F1@v1"
+        },
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "Verify the timing_cutoff claim using the provided evidence",
+          "evidence_id": "EV-4a01670d767f",
+          "finding_key": "F1@v2"
+        }
+      ],
+      "answer": {
+        "outcome": "explained",
+        "gap_cents": 296650,
+        "unexplained_cents": 0,
+        "causes": [
+          {
+            "cause": "timing_cutoff",
+            "amount_cents": 296650,
+            "evidence_ids": [
+              "EV-4a01670d767f"
+            ]
+          }
+        ],
+        "evidence_ids": [
+          "EV-ffe3bbfc6bd9",
+          "EV-e933b2f698e1"
+        ]
+      },
+      "problems": [],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "revise",
+          "reason": "cited evidence adds up to 296650 cents but the finding claims 297650; Claim amount field conflicts with evidence total; should reflect 296650 cents.",
+          "required_evidence": [],
+          "deterministic_problems": [
+            "cited evidence adds up to 296650 cents but the finding claims 297650"
+          ],
+          "llm_reason": "Claim amount field conflicts with evidence total; should reflect 296650 cents.",
+          "reservation": ""
+        },
+        {
+          "finding_id": "F1",
+          "version": 2,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Evidence shows four Jan orders recognized in Feb, amounts sum to gap; claim aligns with data.",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "timing_cutoff",
+          "claim": "Four January orders were recognized in February, totaling the full 296650\u2011cent gap.",
+          "amount_cents": 297650,
+          "evidence_ids": [
+            "EV-4a01670d767f"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "Verify the timing_cutoff claim using the provided evidence",
+            "evidence_id": "EV-4a01670d767f"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": true,
+          "flaw_note": "CONTROLLED FLAW injected by the workflow: amount 296650 -> 297650",
+          "withdrawn": false,
+          "withdrawal_reason": null
+        },
+        {
+          "cause": "timing_cutoff",
+          "claim": "Four January orders were recognized in February, totaling the full 296650\u2011cent gap.",
+          "amount_cents": 296650,
+          "evidence_ids": [
+            "EV-4a01670d767f"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "Verify the timing_cutoff claim using the provided evidence",
+            "evidence_id": "EV-4a01670d767f"
+          },
+          "finding_id": "F1",
+          "version": 2,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 2,
+          "total_tokens": 3778
+        },
+        "finance_analyst": {
+          "calls": 8,
+          "total_tokens": 16831
+        }
+      }
+    },
+    {
+      "scenario": "S1",
+      "case_id": "INV-1001",
+      "framework": "crewai",
+      "run_id": "cmp-20261221-131646-aa03-S1-crewai",
+      "trace_id": "4db398f61df654d112d694fb5cdc024c",
+      "controlled_flaw": true,
+      "flaw_injected": true,
+      "status": "completed",
+      "error": "",
+      "task_success": "passed",
+      "judgment": "all five checks passed",
+      "calls": 8,
+      "denied_calls": 0,
+      "successful_calls": 8,
+      "prompt_tokens": 14087,
+      "completion_tokens": 1762,
+      "reasoning_tokens": 1176,
+      "total_tokens": 15849,
+      "truncated_replies": 0,
+      "model_seconds": 10.36,
+      "elapsed_s": 11.69,
+      "revisions": 1,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "verify timing cutoff claim",
+          "evidence_id": "EV-4a01670d767f",
+          "finding_key": "F1@v1"
+        },
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "verify timing cutoff claim",
+          "evidence_id": "EV-4a01670d767f",
+          "finding_key": "F1@v2"
+        }
+      ],
+      "answer": {
+        "outcome": "explained",
+        "gap_cents": 296650,
+        "unexplained_cents": 0,
+        "causes": [
+          {
+            "cause": "timing_cutoff",
+            "amount_cents": 296650,
+            "evidence_ids": [
+              "EV-4a01670d767f"
+            ]
+          }
+        ],
+        "evidence_ids": [
+          "EV-ffe3bbfc6bd9",
+          "EV-e933b2f698e1"
+        ]
+      },
+      "problems": [],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "revise",
+          "reason": "cited evidence adds up to 296650 cents but the finding claims 297650; cited rows sum 296650c, but finding amount_cents 297650; mismatch with claim text",
+          "required_evidence": [],
+          "deterministic_problems": [
+            "cited evidence adds up to 296650 cents but the finding claims 297650"
+          ],
+          "llm_reason": "cited rows sum 296650c, but finding amount_cents 297650; mismatch with claim text",
+          "reservation": ""
+        },
+        {
+          "finding_id": "F1",
+          "version": 2,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Claim matches cited rows and bridge attribution",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "timing_cutoff",
+          "claim": "4 orders recognized in Feb instead of Jan, total 296650 cents",
+          "amount_cents": 297650,
+          "evidence_ids": [
+            "EV-4a01670d767f"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "verify timing cutoff claim",
+            "evidence_id": "EV-4a01670d767f"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": true,
+          "flaw_note": "CONTROLLED FLAW injected by the workflow: amount 296650 -> 297650",
+          "withdrawn": false,
+          "withdrawal_reason": null
+        },
+        {
+          "cause": "timing_cutoff",
+          "claim": "4 orders recognized in Feb instead of Jan, total 296650 cents",
+          "amount_cents": 296650,
+          "evidence_ids": [
+            "EV-4a01670d767f"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "verify timing cutoff claim",
+            "evidence_id": "EV-4a01670d767f"
+          },
+          "finding_id": "F1",
+          "version": 2,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 2,
+          "total_tokens": 3485
+        },
+        "finance_analyst": {
+          "calls": 6,
+          "total_tokens": 12364
+        }
+      }
+    },
+    {
+      "scenario": "S2",
+      "case_id": "INV-1002",
+      "framework": "langgraph",
+      "run_id": "cmp-20261221-131646-aa03-S2-langgraph",
+      "trace_id": "862cfa391bb3c4b5fba1b9bd1e336f65",
+      "controlled_flaw": false,
+      "flaw_injected": false,
+      "status": "completed",
+      "error": "",
+      "task_success": "passed",
+      "judgment": "all five checks passed",
+      "calls": 6,
+      "denied_calls": 0,
+      "successful_calls": 6,
+      "prompt_tokens": 10455,
+      "completion_tokens": 1294,
+      "reasoning_tokens": 877,
+      "total_tokens": 11749,
+      "truncated_replies": 0,
+      "model_seconds": 7.52,
+      "elapsed_s": 7.64,
+      "revisions": 0,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "verify refund netting treatment evidence",
+          "evidence_id": "EV-db95a499a260",
+          "finding_key": "F1@v1"
+        }
+      ],
+      "answer": {
+        "outcome": "explained",
+        "gap_cents": -239800,
+        "unexplained_cents": 0,
+        "causes": [
+          {
+            "cause": "refund_netting",
+            "amount_cents": -239800,
+            "evidence_ids": [
+              "EV-db95a499a260"
+            ]
+          }
+        ],
+        "evidence_ids": [
+          "EV-6218d02106de",
+          "EV-495c2e1f1455"
+        ]
+      },
+      "problems": [],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Evidence rows directly show three refunds booked as expense, totaling -239800 cents, matching claim.",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "refund_netting",
+          "claim": "Three refunds recorded in sales are booked as expense without netting against revenue, totaling -239800 cents.",
+          "amount_cents": -239800,
+          "evidence_ids": [
+            "EV-db95a499a260"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "verify refund netting treatment evidence",
+            "evidence_id": "EV-db95a499a260"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 1,
+          "total_tokens": 1713
+        },
+        "finance_analyst": {
+          "calls": 5,
+          "total_tokens": 10036
+        }
+      }
+    },
+    {
+      "scenario": "S2",
+      "case_id": "INV-1002",
+      "framework": "crewai",
+      "run_id": "cmp-20261221-131646-aa03-S2-crewai",
+      "trace_id": "c2f17d55e0b59523d0a2607922249589",
+      "controlled_flaw": false,
+      "flaw_injected": false,
+      "status": "completed",
+      "error": "",
+      "task_success": "passed",
+      "judgment": "all five checks passed",
+      "calls": 6,
+      "denied_calls": 0,
+      "successful_calls": 6,
+      "prompt_tokens": 10885,
+      "completion_tokens": 1180,
+      "reasoning_tokens": 709,
+      "total_tokens": 12065,
+      "truncated_replies": 0,
+      "model_seconds": 7.41,
+      "elapsed_s": 7.62,
+      "revisions": 0,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "verify refund netting handling",
+          "evidence_id": "EV-db95a499a260",
+          "finding_key": "F1@v1"
+        }
+      ],
+      "answer": {
+        "outcome": "explained",
+        "gap_cents": -239800,
+        "unexplained_cents": 0,
+        "causes": [
+          {
+            "cause": "refund_netting",
+            "amount_cents": -239800,
+            "evidence_ids": [
+              "EV-db95a499a260"
+            ]
+          }
+        ],
+        "evidence_ids": [
+          "EV-6218d02106de",
+          "EV-495c2e1f1455"
+        ]
+      },
+      "problems": [],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Evidence rows sum to -239800 cents and show refunds not netted, matching claim.",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "refund_netting",
+          "claim": "Three refunds not netted against revenue, total -239800 cents",
+          "amount_cents": -239800,
+          "evidence_ids": [
+            "EV-db95a499a260"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "verify refund netting handling",
+            "evidence_id": "EV-db95a499a260"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 1,
+          "total_tokens": 1605
+        },
+        "finance_analyst": {
+          "calls": 5,
+          "total_tokens": 10460
+        }
+      }
+    },
+    {
+      "scenario": "S3",
+      "case_id": "INV-1003",
+      "framework": "langgraph",
+      "run_id": "cmp-20261221-131646-aa03-S3-langgraph",
+      "trace_id": "514f60cd6a5f9cbf311d3536919c7efe",
+      "controlled_flaw": false,
+      "flaw_injected": false,
+      "status": "completed",
+      "error": "",
+      "task_success": "passed",
+      "judgment": "all five checks passed",
+      "calls": 7,
+      "denied_calls": 0,
+      "successful_calls": 7,
+      "prompt_tokens": 12656,
+      "completion_tokens": 1706,
+      "reasoning_tokens": 1307,
+      "total_tokens": 14362,
+      "truncated_replies": 0,
+      "model_seconds": 18.41,
+      "elapsed_s": 18.61,
+      "revisions": 0,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "independent verification of missing test orders in ledger",
+          "evidence_id": "EV-5800d0b0e497",
+          "finding_key": "F1@v1"
+        }
+      ],
+      "answer": {
+        "outcome": "explained",
+        "gap_cents": -117300,
+        "unexplained_cents": 0,
+        "causes": [
+          {
+            "cause": "scope_filter",
+            "amount_cents": -117300,
+            "evidence_ids": [
+              "EV-5800d0b0e497"
+            ]
+          }
+        ],
+        "evidence_ids": [
+          "EV-2b2010d52f64",
+          "EV-7e7d7e8ef290"
+        ]
+      },
+      "problems": [],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Evidence shows four test orders absent from ledger sum to -117300, matching the gap.",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "scope_filter",
+          "claim": "four test orders (is_test_order=true) absent from ledger, matching the gap",
+          "amount_cents": -117300,
+          "evidence_ids": [
+            "EV-5800d0b0e497"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "independent verification of missing test orders in ledger",
+            "evidence_id": "EV-5800d0b0e497"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 1,
+          "total_tokens": 1777
+        },
+        "finance_analyst": {
+          "calls": 6,
+          "total_tokens": 12585
+        }
+      }
+    },
+    {
+      "scenario": "S3",
+      "case_id": "INV-1003",
+      "framework": "crewai",
+      "run_id": "cmp-20261221-131646-aa03-S3-crewai",
+      "trace_id": "5ae474b76b8fc5dafc96d78b0bc63f72",
+      "controlled_flaw": false,
+      "flaw_injected": false,
+      "status": "completed",
+      "error": "",
+      "task_success": "failed",
+      "judgment": "outcome: expected explained, got insufficient_evidence; causes: missing cause scope_filter; amounts: unexplained -117300 != expected 0; no_unsupported_claims: claimed unexplained -117300 is not computed by any cited evidence",
+      "calls": 11,
+      "denied_calls": 0,
+      "successful_calls": 11,
+      "prompt_tokens": 20499,
+      "completion_tokens": 3246,
+      "reasoning_tokens": 2445,
+      "total_tokens": 23745,
+      "truncated_replies": 0,
+      "model_seconds": 19.88,
+      "elapsed_s": 20.48,
+      "revisions": 1,
+      "handoffs": [
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "Verify missing ledger entries against independent evidence.",
+          "evidence_id": "EV-5800d0b0e497",
+          "finding_key": "F1@v1"
+        },
+        {
+          "from_agent": "finance_analyst",
+          "to_agent": "evidence_reviewer",
+          "capability": "evidence_review",
+          "reason": "Verify test order inclusion policy for finance ledger gap assessment",
+          "evidence_id": "EV-5800d0b0e497",
+          "finding_key": "F1@v2"
+        }
+      ],
+      "answer": {
+        "outcome": "insufficient_evidence",
+        "gap_cents": -117300,
+        "unexplained_cents": -117300,
+        "causes": [],
+        "evidence_ids": [
+          "EV-2b2010d52f64",
+          "EV-7e7d7e8ef290"
+        ]
+      },
+      "problems": [
+        "the bridge residual is 0 cents but the answer leaves -117300 unexplained"
+      ],
+      "tool_failures": [],
+      "verdicts": [
+        {
+          "finding_id": "F1",
+          "version": 1,
+          "verdict": "revise",
+          "reason": "Claim treats test orders as material gap without showing they are included per policy; metric may exclude test orders.",
+          "required_evidence": [
+            "policy defining material gap inclusion criteria for test orders"
+          ],
+          "deterministic_problems": [],
+          "llm_reason": "Claim treats test orders as material gap without showing they are included per policy; metric may exclude test orders.",
+          "reservation": ""
+        },
+        {
+          "finding_id": "F1",
+          "version": 2,
+          "verdict": "accept",
+          "reason": "all deterministic checks passed",
+          "required_evidence": [],
+          "deterministic_problems": [],
+          "llm_reason": "Observation only notes missing test orders; does not assess whether they should count toward material gap.",
+          "reservation": ""
+        }
+      ],
+      "findings": [
+        {
+          "cause": "scope_filter",
+          "claim": "4 test orders (is_test_order=true) present in BI fact table but missing from finance ledger, total -117300\u202fcents.",
+          "amount_cents": -117300,
+          "evidence_ids": [
+            "EV-5800d0b0e497"
+          ],
+          "confidence": "high",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "Verify missing ledger entries against independent evidence.",
+            "evidence_id": "EV-5800d0b0e497"
+          },
+          "finding_id": "F1",
+          "version": 1,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        },
+        {
+          "cause": null,
+          "claim": "4 test orders (is_test_order=true) absent from finance ledger, total -117300 cents; need policy to confirm if they should be counted as material gap.",
+          "amount_cents": -117300,
+          "evidence_ids": [
+            "EV-5800d0b0e497"
+          ],
+          "confidence": "low",
+          "referral": {
+            "capability": "evidence_review",
+            "reason": "Verify test order inclusion policy for finance ledger gap assessment",
+            "evidence_id": "EV-5800d0b0e497"
+          },
+          "finding_id": "F1",
+          "version": 2,
+          "agent": "finance_analyst",
+          "task_id": "analysis",
+          "controlled_flaw": false,
+          "flaw_note": null,
+          "withdrawn": false,
+          "withdrawal_reason": null
+        }
+      ],
+      "calls_by_agent": {
+        "evidence_reviewer": {
+          "calls": 2,
+          "total_tokens": 3935
+        },
+        "finance_analyst": {
+          "calls": 9,
+          "total_tokens": 19810
+        }
+      }
+    }
+  ]
+}
