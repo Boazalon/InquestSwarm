@@ -64,7 +64,10 @@ class ScriptedAgents:
                  dismiss_covered_by: str | None = None, sales_overclaims: str | None = None, sales_stubborn: bool = False,
                  finance_withdraws: bool = False, finance_repeats: bool = False, reviewer_invents: bool = False,
                  reviewer_invents_stubborn: bool = False, claim_suffix: str = "",
-                 report_always_explained: bool = False, reviewer_needs_rows: bool = False) -> None:
+                 report_always_explained: bool = False, reviewer_needs_rows: bool = False,
+                 refer_for_review: str | None = None) -> None:
+        # refer_for_review: finance hands every cause claim on to whoever publishes this capability (the two-agent comparison)
+        self.refer_for_review = refer_for_review
         # no_referrals: sales raises a referral no agent can serve, so the Lead has nothing to route (keeps flows short)
         # sales_overclaims: sales asserts this cause although its tools cannot show it (until told otherwise, unless stubborn)
         self.sales_capability = sales_capability or ("unregistered_capability" if no_referrals else None)
@@ -220,9 +223,11 @@ class ScriptedAgents:
                     amount += self.finance_delta + 10 * previous["version"]  # a different wrong number each time
                 elif role == "finance_analyst" and not revision:
                     amount += self.finance_delta
+                referral = None if self.refer_for_review is None else {
+                    "capability": self.refer_for_review, "reason": "verify this claim", "evidence_id": r["evidence_id"]}
                 findings.append({"cause": OBS_CAUSE[obs], "claim": f"{r['row_count']} record(s) of {obs}{self.claim_suffix}",
                                  "amount_cents": amount, "evidence_ids": [r["evidence_id"]], "confidence": "high",
-                                 "referral": None})
+                                 "referral": referral})
             else:
                 findings.append({"cause": None, "claim": f"{obs}: records that no order explains", "amount_cents": None,
                                  "evidence_ids": [r["evidence_id"]], "confidence": "medium", "referral": None})
