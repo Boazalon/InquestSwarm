@@ -110,7 +110,7 @@ Running `inquestswarm` without arguments and typing `new` asks for the same choi
 
 There is no ground truth for such a case, and none is invented. The success criteria are printed before the run; afterwards you say whether the report meets them. The judgment is saved next to the run log, and success is reported only on an explicit yes. The database stays read-only: the case brief is built from the published figures.
 
-When sales is not one of the two sources, `--verify-orders` adds a request to check the differing orders against the original sales records. That gives the Sales Analyst a real task; the Lead still decides whom to delegate to.
+When sales is not one of the two sources, `--verify-orders` requires the differing orders to be checked against the original sales records. The Sales Analyst is assigned even if the Lead does not ask for it, chooses its own tools, and its finding is reviewed and reported. A run that does not cover every differing order is marked `failed`.
 
 ## Example investigation
 
@@ -145,7 +145,7 @@ What differed in practice (agent loop, retries, debugging, MCP integration) is d
 
 ## Testing
 
-**433 tests pass offline**, without internet access or API keys. They cover reconciliation and scoring rules, the MCP server over real stdio, both frameworks, budget concurrency and exhaustion, failure paths and secret redaction. Model behaviour in these tests is scripted, so they verify the system's logic, not the quality of a model.
+**438 tests pass offline**, without internet access or API keys. They cover reconciliation and scoring rules, the MCP server over real stdio, both frameworks, budget concurrency and exhaustion, failure paths and secret redaction. Model behaviour in these tests is scripted, so they verify the system's logic, not the quality of a model.
 
 Live runs are recorded separately, failed ones included, in [docs/evidence](docs/evidence). Two of the six scenarios (`INV-1005`, `INV-1006`) have been tested offline only.
 

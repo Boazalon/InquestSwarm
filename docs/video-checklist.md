@@ -34,9 +34,10 @@ experiments; how the logs help follow a run and diagnose a problem.
 uv run --env-file .env inquestswarm --month 2025-07 --sources finance bi --verify-orders --model openai/gpt-oss-120b
 ```
 
-**Not run live yet; needs an approved call allowance.** Show: the banner, the success criteria, the agents and what each
-is responsible for, the report, your y/n answer and the recorded judgment. Check "Tokens by agent" for all five: the Lead
-decides whether to involve the Sales Analyst, so this is not guaranteed. If only four acted, say so.
+**The enforced verification has not been run live; needs an approved call allowance.** The one earlier live attempt
+(`evidence/live-run-20261221-183247-3c1f.md`) skipped it, before the fix. Show: the banner, the success criteria, the agents and what each
+is responsible for, the report, your y/n answer and the recorded judgment. Check that "Source verification" says
+`PERFORMED` and that "Tokens by agent" lists all five. If it says `NOT PERFORMED`, the run failed: say so.
 
 From the same run, open the Langfuse trace (p. 8): two overlapping tasks, the finding that led to a handoff and what the
 next agent received, and the MCP call with its arguments, result and use.

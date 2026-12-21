@@ -185,10 +185,25 @@ workflow, tools, prompts and budget are used; only the case brief differs.
 | Task judgment | criteria printed before and after the run; the user answers y or n; no ground truth is read or invented |
 | Record | `logs/<run_id>.judgment.json` and a `user_judgment` log event, written before the verdict is printed |
 | No answer | a run cut off by the budget or without an answer is not offered for judgment |
-| `--verify-orders` | adds the user's request to the brief; the Lead decides whether to involve the Sales Analyst |
+| `--verify-orders` | a binding requirement, see below |
 
-Offline tests use a scripted Lead that adds the Sales Analyst when the brief asks for the check. **Whether a real model
-does so has not been run.**
+### The requested source verification is binding
+
+The first live run with `--verify-orders` (`docs/evidence/live-run-20261221-183247-3c1f.md`) showed that a request in the
+case brief is not enough: the Lead left the Sales Analyst out and the run reported `completed`. The requirement is now
+enforced by code (`workflow/source_check.py`):
+
+| Step | Rule |
+|---|---|
+| Plan | if the Lead does not delegate to the Sales Analyst, the task is added by rule (`required_delegation` event) |
+| Answer | refused (one counted repair) until it cites order records the analyst fetched itself |
+| Tool choice | the analyst's: `sales_record_review`, or `trace_order` per order |
+| Review | the finding goes through the normal deterministic checks and critique |
+| Completion | performed only if accepted findings cover every differing order in the bridge |
+| If not performed | status `failed`, `TASK SUCCESS: FAILED` without asking the user; after budget exhaustion, `NOT PERFORMED` and not judged |
+
+The report has its own "Source verification" section. Investigations without the flag are unchanged. Offline tests use a
+scripted Lead that leaves the Sales Analyst out, as the real one did. **The enforced flow has not been run live.**
 
 ## Ground truth
 
