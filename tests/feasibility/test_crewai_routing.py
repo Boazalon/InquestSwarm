@@ -134,7 +134,9 @@ def test_budget_exhaustion_stops_crewai(fake_provider):
 
 
 def test_concurrent_crews_overlap_and_share_budget(fake_provider):
-    model = ScriptedModel(latency_s=0.3)
+    # CrewAI takes a machine-wide file lock around its SQLite storage when a crew is set up, and polls a taken lock every
+    # 0.25 s. The model latency must be well above that, or the crew that had to wait starts after the other one finished.
+    model = ScriptedModel(latency_s=1.0)
     provider = fake_provider(model)
     budget = CallBudget(10)
     llm = crew_llm(provider, budget)
