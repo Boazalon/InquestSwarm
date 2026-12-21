@@ -99,8 +99,23 @@ attributes; a real 30-call run should be of the order of 50 to 120 observations.
 | A broken backend changes nothing | `test_a_broken_tracing_backend_never_changes_the_run` |
 | CLI: same run ID in the output, the log and the trace; `--no-langfuse` | two tests at the end of `tests/test_tracing.py` |
 
+## Cloud traces of 2026-12-21
+
+The student saw the traces in Langfuse Cloud and exported them; the exports and screenshots are kept outside the repository.
+The exports were then compared with the saved results:
+
+| Export | Finding |
+|---|---|
+| 11 root observations | main five-agent run, the earlier custom run `3c1f`, fault, low-budget, run `b79d` and all six comparison runs. Status, calls and tokens agree with the saved results (comparison `summary.md`, run summaries) |
+| Main run `ed55a0d3...` | 95 observations: 26 model generations (the run's 26 calls), 14 tool calls, 12 agent spans |
+| Fault run `36528180...` | 20 generations; one `ERROR` observation, `ledger_recognition_shifts` with the injected fault; the run is marked `degraded` |
+| Comparison S1, both frameworks | `revision_requested` present; both the flawed amount 297,650 and the corrected 296,650 appear |
+
+A pattern scan of the exports found no API key or bearer token. The screenshots show the timeline, the nesting and the
+overlapping agents of the main run.
+
 ## Not verified / open
 
-- How the UI renders the trace (nesting, sessions, levels) and the flush time at the end of a real run: only delivery was confirmed. The
-  default exporter (OTLP over HTTP) was exercised by that one live run, not offline.
+- The flush time at the end of a real run was not measured. The default exporter (OTLP over HTTP) is exercised by the live
+  runs only, not offline.
 - `opentelemetry-sdk` is used by the tests through Langfuse's own dependency; it is not declared separately.

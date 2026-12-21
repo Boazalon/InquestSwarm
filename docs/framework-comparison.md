@@ -106,8 +106,9 @@ not lost to missing tracing.
 Verified offline: `tests/test_comparison_tracing.py` (real SDK, in-memory exporter, both frameworks: nesting, equal
 observations, consecutive runs apart, failed runs). One manual check on 2026-12-21 sent the runner's own tracer over
 OTLP to a local receiver: 6 traces, 116 spans, the same counts per case in both frameworks. The live runs
-logged `tracing on` and saved a trace ID each. **Not verified here:** that those traces arrived and display in Langfuse
-Cloud; the student has to look them up (export errors are not written to the per-run logs).
+logged `tracing on` and saved a trace ID each. **All six traces appeared in Langfuse Cloud** (seen and exported by the
+student on 2026-12-21; see `observability.md`). Export errors are not written to the per-run logs, so the UI is the only
+proof of delivery.
 
 ## 7. Running the live comparison
 

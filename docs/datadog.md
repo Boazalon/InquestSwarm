@@ -218,9 +218,21 @@ the monitor page in the **Alert** state with its query visible.
 | The dashboard and monitor exist in Datadog with the intended queries | **live, exported by the student** (2026-12-21) | `monitoring/datadog/exports/` |
 | The monitor triggers on the controlled tool failure | **live, student-observed** (run 6: ALERT at 10:53:27, one tool error) | `docs/evidence/live-run-20261221-105142-8f62.md` |
 
+## Verified in the Datadog UI (student, 2026-12-21)
+
+| Observation | Detail |
+|---|---|
+| Log Explorer, `service:inquestswarm`, past day | 398 logs: 390 info, 7 warning, 1 error |
+| The one `status:error` log | `ledger_recognition_shifts`, `outcome=failed`, controlled fault, `run_id=run-20261221-105142-8f62` |
+| Monitor | **Alert** at 10:53:27, **OK** again at 10:58:27 |
+| Dashboard | all five widgets with data; 5 runs in the selected day |
+
+Screenshots are kept by the student outside the repository. The saved image of the recovered monitor shows the OK state and
+the error peak; the 10:58:27 timestamp itself was read in the UI and is not in a saved image.
+
 ## Not verified / open
 
-- The monitor's recovery to OK. All UI observations are the student's; no screenshot is stored here.
+- Filtering Log Explorer by `@run_id` has not been demonstrated.
 - Whether the `status` attribute is mapped to the severity facet with the default pipeline (the official pipelines page lists `status`
   among the attributes Datadog reads as the log's status, and the status remapper accepts the names used here).
 - Whether Datadog accepts `monitor-tool-errors.json` as written (the monitor was created by hand, not from the file); the dashboard JSON was accepted by the import.
