@@ -34,53 +34,20 @@ The data is synthetic: a fictional company with a sales system, a finance ledger
 
 ```mermaid
 flowchart TB
-    CLI["CLI<br/>case, budget, fault injection"]
-
-    subgraph ORCH["Agent orchestration (LangGraph)"]
-        LEAD["Lead Investigator<br/>plan, delegate, report"]
-        REG[("Agent registry<br/>capability lookup")]
-        SPEC["Sales, Finance and BI Analysts<br/>run in parallel"]
-        REV["Evidence Reviewer<br/>accept or request revision"]
-        LEAD -->|delegates tasks| SPEC
-        SPEC -->|findings and referrals| LEAD
-        LEAD <--> REG
-        SPEC --> REV
-        REV -->|revise| SPEC
+    subgraph ORCH["Agent orchestration (LangGraph), started from the CLI"]
+        direction LR
+        REG[("Agent registry")] <-->|capability lookup| LEAD["Lead Investigator"]
+        LEAD <-->|tasks and referrals| SPEC["Sales, Finance, BI Analysts<br/>(parallel)"]
+        SPEC <-->|findings and revisions| REV["Evidence Reviewer"]
     end
 
-    subgraph VALID["Evidence validation (deterministic code)"]
-        CHECK["Finding checks and<br/>answer verification"]
-    end
+    ORCH <--> GW["<b>Model access</b><br/>gateway: shared budget, retries<br/>to OpenRouter"]
+    ORCH <--> CLIENT["<b>MCP client</b><br/>per-role tool allowlists"]
+    ORCH <--> CHECK["<b>Evidence validation</b><br/>deterministic checks<br/>and answer verification"]
+    ORCH -.-> OBS["<b>Observability</b><br/>Langfuse traces<br/>Datadog logs and metrics"]
 
-    subgraph MODEL["Model access"]
-        GW["Model gateway<br/>shared call budget, retries, timeouts"]
-        LLM(["OpenRouter"])
-        GW --> LLM
-    end
-
-    subgraph MCP["MCP tools"]
-        CLIENT["MCP client<br/>per-role allowlists"]
-        SERVER["MCP server (stdio)<br/>9 read-only tools, reconciliation"]
-        CLIENT <--> SERVER
-    end
-
-    subgraph DATA["Data sources (SQLite)"]
-        SALES[("Sales")]
-        LEDGER[("Finance ledger")]
-        BI[("BI and ETL")]
-    end
-
-    subgraph OBS["Observability"]
-        LF(["Langfuse<br/>traces"])
-        DD(["Datadog<br/>logs, metrics, monitor"])
-    end
-
-    CLI --> ORCH
-    ORCH <-->|prompts and replies| GW
-    ORCH <-->|tool calls and evidence| CLIENT
-    ORCH <-->|findings and verdicts| VALID
-    SERVER --> DATA
-    ORCH -.->|run telemetry| OBS
+    CLIENT <-->|stdio| SERVER["<b>MCP server</b><br/>9 read-only tools"]
+    SERVER --> DATA[("<b>Data sources (SQLite)</b><br/>Sales, Finance ledger, BI and ETL")]
 ```
 
 ## The agents
