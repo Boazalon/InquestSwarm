@@ -52,7 +52,6 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | A live run in which `bi_analyst` acts (S4, `INV-1004`, has a duplicate load) | R1, R2, R7 | model calls (allowance) |
 | Controlled low-budget run | R10 | a few model calls (allowance) |
 | Compare the hand-made monitor with `monitor-tool-errors.json` (export its JSON from Datadog) and keep a screenshot of the ALERT | R12, R14 | student, no model calls |
-| Approve or change interpretations 6 to 8 below | R1 to R7 | student |
 | Comparison workflow, video, submission | R13, R14, R15 | see the rows above |
 
 ## Pre-conditions and risks to verify early
@@ -95,7 +94,7 @@ Introduced with the MCP server (the student asked that evidence support the actu
    exists supports nothing. The claimed gap must be established by a cited `get_case` or `compute_bridge`, and a
    claimed residual by a cited bridge. This replaces the earlier proposal that evidence carry only `order_ids`.
 
-Introduced with the workflow (not yet approved by the student, see `docs/workflow.md`, "Interpretations to approve"):
+Introduced with the workflow (**approved by the student on 2026-12-21**, see `docs/workflow.md`, "Interpretations"):
 
 6. **CLI name and place.** the console script `inquestswarm` (also `python -m inquestswarm.evaluation`); it lives in `evaluation/` because only that package may read the expected answers.
 7. **Findings without a cause**, **last-round reviewer reservation** and **Lead selects, code computes amounts** (see `docs/workflow.md`).

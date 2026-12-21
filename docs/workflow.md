@@ -162,7 +162,7 @@ the model or the run budget:
 |---|---|
 | `sales_refunds` on `EV-617e653c862a` raised three times (`R-T1.1v2`, `v3`, `R-T5.1v2`), first one already delegated | `duplicate_referrals` (`review.py`): a pending referral with the same capability **and** trigger evidence as any earlier one (any status) is marked `skipped` ("duplicate of ...") with a `referral_duplicate` event. No registry lookup, no routing call, no task. A new capability or new evidence is still delegated |
 | The reviewer asked for `EV-REFUND-001`, `EV-EXCLUDED-001`, `EV-LEDGER-001`, which exist nowhere | the critique validator rejects any verdict whose `reason` or `required_evidence` names an `EV-...` ID that is not in the run (`invented_evidence_refs`). The reply goes back once (counted, like any repair) with the IDs that exist; if it still invents, the critique fails and **only the deterministic checks decide**, so an invented ID never becomes feedback. The critique prompt lists `KNOWN_EVIDENCE_JSON` and asks for missing evidence to be described in words |
-| Findings with `cause = null` (T1.1, T5.1) went through up to three revisions on the critique's opinion alone | an observation without a cause claim and without a deterministic problem is **accepted**; the critique's objection is kept as `FindingVerdict.reservation`, shown in the `finding_accepted` event and listed as a limitation in the report. It never creates a revision task. A deterministic problem (for example unknown evidence) still does. This is what "Interpretations to approve", item 2, always said; the code now matches it |
+| Findings with `cause = null` (T1.1, T5.1) went through up to three revisions on the critique's opinion alone | an observation without a cause claim and without a deterministic problem is **accepted**; the critique's objection is kept as `FindingVerdict.reservation`, shown in the `finding_accepted` event and listed as a limitation in the report. It never creates a revision task. A deterministic problem (for example unknown evidence) still does. This is what "Interpretations", item 2, always said; the code now matches it |
 | T4.1, a clean `timing_cutoff` finding, was sent back for a non-existent ID | covered by the second rule; a cause claim keeps full feedback-driven revision (an objection to a cause claim still produces a revision, see `test_a_cause_claim_with_the_same_objection_is_still_revised`) |
 
 Discovery-based delegation is unchanged: the registry lookup, the coverage gap and the Lead's choice still produce a handoff whenever a new capability or new evidence is
@@ -219,7 +219,7 @@ because `route`, `review` and `report` check the same flag.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.
 
-## Interpretations to approve
+## Interpretations (approved by the student on 2026-12-21)
 
 1. "Named interactive CLI": the console script `inquestswarm` (interactive menu without `--case`). It lives in `evaluation/`
    because it is the only component allowed to read the expected answers.
