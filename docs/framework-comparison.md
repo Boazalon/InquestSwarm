@@ -78,6 +78,7 @@ comparison tests.
 | `verbose=False` still prints panels with the whole backstory | prompts flood the terminal | switched off with `set_suppress_console_output` |
 | A warning about approximate token counts on every call | noise | logger level raised |
 | `EmptyLLMResponseError` is CrewAI's own `ValueError` | our first version recorded the run as `crashed` | caught by an offline test |
+| Setting up a crew takes a machine-wide file lock around CrewAI's SQLite storage; a taken lock is polled every 0.25 s | two crews started together can begin 0.25 s or more apart | a feasibility test for concurrency failed only in some full runs; thread stacks showed the wait |
 | Where the loop is | `agents/agent_executor.py` is about 3,900 lines and is itself a CrewAI Flow; a traceback crosses several of its layers | reading it was necessary for items 1 and 2 |
 
 In LangGraph the loop is our own 100 lines, so a failure is read in our code and each rejected answer is logged with
@@ -104,8 +105,9 @@ not lost to missing tracing.
 
 Verified offline: `tests/test_comparison_tracing.py` (real SDK, in-memory exporter, both frameworks: nesting, equal
 observations, consecutive runs apart, failed runs). One manual check on 2026-12-21 sent the runner's own tracer over
-OTLP to a local receiver: 6 traces, 116 spans, the same counts per case in both frameworks. **Not verified:** that the
-comparison traces arrive and display in Langfuse Cloud; that needs the live runs.
+OTLP to a local receiver: 6 traces, 116 spans, the same counts per case in both frameworks. The live runs
+logged `tracing on` and saved a trace ID each. **Not verified here:** that those traces arrived and display in Langfuse
+Cloud; the student has to look them up (export errors are not written to the per-run logs).
 
 ## 7. Running the live comparison
 
@@ -121,12 +123,90 @@ Results are written after every run to `docs/evidence/comparison/<id>/` (`result
 frozen conditions and git revision. Logs are in `logs/cmp-<id>-*.log`. The exit code is 0 only if all six pass.
 `--framework` and `--case` rerun a part; a rerun gets a new ID and does not replace earlier results.
 
-## 8. Limits of the comparison
+## 8. Live results (2026-12-21)
+
+Comparison `cmp-20261221-131646-aa03`: real model `openai/gpt-oss-120b`, revision `78b563b`, one attempt per case and
+framework, run by the student. The original results and logs are kept unchanged in
+[`evidence/comparison/cmp-20261221-131646-aa03/`](evidence/comparison/cmp-20261221-131646-aa03/) with checksums (`SHA256SUMS`). Nothing was rerun.
+
+| Case | Framework | Task success | Calls | Total tokens | Elapsed s | Revisions |
+|---|---|---|---|---|---|---|
+| S1 (flaw) | LangGraph | passed | 10 | 20,609 | 14.6 | 1 |
+| S1 (flaw) | CrewAI | passed | 8 | 15,849 | 11.7 | 1 |
+| S2 | LangGraph | passed | 6 | 11,749 | 7.6 | 0 |
+| S2 | CrewAI | passed | 6 | 12,065 | 7.6 | 0 |
+| S3 | LangGraph | passed | 7 | 14,362 | 18.6 | 0 |
+| S3 | CrewAI | **failed** | 11 | 23,745 | 20.5 | 1 |
+| **All** | LangGraph | **3/3** | 23 | 46,720 | 40.9 | |
+| **All** | CrewAI | **2/3** | 25 | 51,659 | 39.8 | |
+
+48 of the 72 approved calls were used. Every attempt succeeded at the provider (no retry, no HTTP failure). The
+differences in calls and tokens come from how many tools the model chose to call and whether a revision happened, not
+from a measured framework cost: on these six runs **no framework is shown to be better**.
+
+### 8.1 S1: the controlled revision worked in both frameworks
+
+The flaw is injected by the shared code and labelled in the log (`controlled_flaw=true`): the analyst's amount
+296,650 became 297,650.
+
+| Step | LangGraph and CrewAI alike |
+|---|---|
+| Review 1 | the deterministic check rejects `F1@v1`: the cited rows add up to 296,650, the finding claims 297,650 |
+| Handoff back | `revision_requested` to `finance_analyst` |
+| Analyst | files `F1@v2` with 296,650 from the same evidence and hands it over again |
+| Review 2 | accepted; outcome `explained`, unexplained 0, all five scorer checks passed |
+
+LangGraph needed 10 calls and CrewAI 8: the LangGraph analyst happened to call five tools, the CrewAI analyst three.
+
+### 8.2 S3: why CrewAI failed
+
+**Verdict: the reviewer model raised a wrong objection, and the shared revision prompt left the analyst no way to keep a
+correct finding.** Both causes are in code and behaviour that the two frameworks share.
+
+1. Both analysts filed the same claim: `scope_filter`, −117,300, the same evidence, confidence `high`.
+2. The reviewer requests were rebuilt offline ([script](evidence/comparison/cmp-20261221-131646-aa03/analysis-s3-reviewer-request.py),
+   [output](evidence/comparison/cmp-20261221-131646-aa03/analysis-s3-reviewer-request.txt)). System prompt and evidence are identical. The differences are the
+   claim text and referral reason, which each analyst model wrote itself, plus CrewAI's wrapper (1,460 and 1,495 prompt
+   tokens).
+3. The LangGraph reviewer accepted. The CrewAI reviewer asked for a revision: "metric may exclude test orders". The
+   deterministic checks had passed, so this was a non-binding, qualitative objection.
+4. The objection contradicts the case definition: BI `net_revenue` v2 is "Completed orders including internal QA test
+   orders". The reviewer's request holds only the cited rows, not the definitions, and it made no `get_case` call.
+5. The revision prompt says "Repeating the rejected finding unchanged is not allowed". The validator **would** accept an
+   unchanged finding after a non-binding objection, so prompt and validator contradict each other. The analyst could not
+   supply the "policy" the reviewer asked for and set the cause to `null`.
+6. A finding without a cause is never sent back, so no cause was accepted: `insufficient_evidence`, −117,300
+   unexplained. The answer check logged that this contradicts the bridge (residual 0); the run still ended `completed`,
+   and the scorer failed it.
+
+**What this does not show:** that CrewAI is less accurate. There is one sample per cell, and a hosted model at
+temperature 0 is not deterministic. Whether CrewAI's wrapper text influenced the reviewer cannot be determined from
+this run. The full application uses the same prompts, so the flaw in step 5 applies to it too. It was **not** changed
+after the measurement; the results above belong to revision `78b563b`.
+
+### 8.3 The handoff was demanded by the validator in all six runs
+
+In **every** run the analyst's first answer claimed a cause without a referral to the reviewer. The shared validator
+rejected it, and the second answer carried the referral. The target is still resolved from the registry and the evidence
+ID is the model's, but the model did **not** start the handoff on its own. This costs one call per run (6 of 48). The
+likely reason, not verified, is that the handoff instruction is appended after a prompt that presents referrals as being
+for another agent's domain.
+
+### 8.4 Defect found by the run: client cleanup
+
+The terminal showed `RuntimeError: Event loop is closed`. Each run had its own gateway, whose async HTTP client was
+never closed; its connection belonged to the event loop that `asyncio.run` had closed, and a later loop tried to close
+it. It happens after a run has ended, and no model call failed, so the results are not affected. The application had the
+same defect. Fixed after the measurement: both runners now close the gateway inside the run's loop
+(`tests/test_client_cleanup.py`, real keep-alive HTTP on 127.0.0.1, failing before the fix).
+
+## 9. Limits of the comparison
 
 - **The handoff is finding-driven but has one possible receiver.** With two agents the registry decides whether a
   handoff happens and to whom; there is no second candidate to choose between. Tests show that the target follows the
   registry and that no referral means no review.
-- The validator requires a referral on every cause claim, so a model that forgets it is told once (a counted call).
+- The validator requires a referral on every cause claim, so a model that forgets it is told once (a counted call). This
+  happened in all six live runs (§8.3).
 - The investigation is kept in one shared object, not in LangGraph's state or the Flow's state. This keeps the logic
   identical, so **the two frameworks' state management is not compared**.
 - Three cases, one run each: success, tokens and time are observations, not statistics. Elapsed time includes provider

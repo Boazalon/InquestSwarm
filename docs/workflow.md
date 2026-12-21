@@ -215,7 +215,8 @@ because `route`, `review` and `report` check the same flag.
 - Behaviour of a real model beyond the two live runs (tool choice, JSON discipline). The scripted Lead delegates every referral;
   with the dismissal rule a real Lead can only dismiss one after the covering finding has been accepted, so in wave 1 it will delegate.
 - Whether the reliability and coordination changes above reduce degraded and budget-exhausted live runs. Run 3 preceded the coordination rules; runs 4 to 6 (21, 28 and 20 of 30 calls) did not loop, and run 6, the first after the outcome and reviewer fixes, passed. A few runs are not a rate.
-- The CrewAI comparison (R13), the video and submission. What has been verified live is listed in `docs/requirements.md`.
+- The video and submission. The CrewAI comparison (R13) ran live, see `docs/framework-comparison.md`; what has been verified live
+  is listed in `docs/requirements.md`.
 - `fx_conversion` is in the closed cause list but no tool can show it; the prompts say so.
 - The Lead's `compute_bridge` allowlist entry is unused by this workflow.
 

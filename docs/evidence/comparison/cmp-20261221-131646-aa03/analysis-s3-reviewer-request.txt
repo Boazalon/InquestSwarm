@@ -1,0 +1,13 @@
+== langgraph claim: four test orders (is_test_order=true) absent from ledger, matching the gap
+   referral reason: independent verification of missing test orders in ledger
+   confidence: high
+== crewai claim: 4 test orders (is_test_order=true) present in BI fact table but missing from finance ledger, total -117300 cents.
+   referral reason: Verify missing ledger entries against independent evidence.
+   confidence: high
+
+system identical: True | evidence ids: True
+--- langgraph
++++ crewai
+@@ -4 +4 @@
+-FINDINGS_JSON: [{"finding_id": "F1", "version": 1, "agent": "finance_analyst", "cause": "scope_filter", "claim": "four test orders (is_test_order=true) absent from ledger, matching the gap", "amount_cents": -117300, "evidence_ids": ["EV-5800d0b0e497"], "confidence": "high", "referral": {"capability": "evidence_review", "reason": "independent verification of missing test orders in ledger", "evidence_id": "EV-5800d0b0e497"}}]
++FINDINGS_JSON: [{"finding_id": "F1", "version": 1, "agent": "finance_analyst", "cause": "scope_filter", "claim": "4 test orders (is_test_order=true) present in BI fact table but missing from finance ledger, total -117300\u202fcents.", "amount_cents": -117300, "evidence_ids": ["EV-5800d0b0e497"], "confidence": "high", "referral": {"capability": "evidence_review", "reason": "Verify missing ledger entries against independent evidence.", "evidence_id": "EV-5800d0b0e497"}}]
