@@ -137,6 +137,16 @@ def test_both_frameworks_feed_back_the_same_tool_results(world, fake_provider):
     assert results("langgraph") == results("crewai") != []
 
 
+@needs_crewai
+def test_crewai_sends_the_tool_exchange_in_the_shape_the_provider_already_accepted(world, fake_provider):
+    def exchange(framework: str) -> list[dict[str, Any]]:
+        messages = first_analyst_request(world, fake_provider, framework)[1]["messages"][2:]
+        # LangGraph's shape is the one that has been sent to the real provider; an empty content may be "" or null.
+        return [{**m, "content": m.get("content") or ""} for m in messages]
+
+    assert exchange("crewai") == exchange("langgraph")
+
+
 @pytest.mark.parametrize("framework", FRAMEWORKS)
 def test_an_invalid_answer_is_repaired_once_without_losing_the_tool_results(world, fake_provider, framework):
     agents = ScriptedAgents(refer_for_review="evidence_review")
