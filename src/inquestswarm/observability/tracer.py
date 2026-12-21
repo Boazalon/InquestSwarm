@@ -201,6 +201,7 @@ class LangfuseTracer(Tracer):
             token = self._current.set(root)
         except Exception as exc:
             self._note_failure("run", exc)
+            self.trace_id = None  # this run has no trace
             stack.close()
             yield NULL_HANDLE
             return
@@ -213,6 +214,7 @@ class LangfuseTracer(Tracer):
         finally:
             handle.close()
             self._current.reset(token)
+            self._root = None  # an observation made after the run must not join its trace
             stack.close()
 
     @contextlib.contextmanager

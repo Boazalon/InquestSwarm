@@ -63,6 +63,7 @@ class Obs:
     start: int
     end: int
     attrs: dict[str, Any]
+    trace_id: int = 0
 
     def json(self, key: str) -> Any:
         raw = self.attrs.get(f"langfuse.observation.{key}")
@@ -96,7 +97,7 @@ class Capture:
     def observations(self) -> list[Obs]:
         self.tracer.flush()
         return [Obs(s.name, s.attributes.get("langfuse.observation.type", "?"), s.context.span_id, s.parent.span_id if s.parent else None,
-                    s.start_time, s.end_time, dict(s.attributes)) for s in self.exporter.get_finished_spans()]
+                    s.start_time, s.end_time, dict(s.attributes), s.context.trace_id) for s in self.exporter.get_finished_spans()]
 
     def of(self, kind: str) -> list[Obs]:
         return [o for o in self.observations() if o.type == kind]

@@ -43,7 +43,6 @@ from inquestswarm.comparison.crewai_llm import BudgetedCrewLLM  # noqa: E402
 from inquestswarm.llm import ModelCallFailed, ModelGateway  # noqa: E402
 from inquestswarm.mcp_tools.client import McpToolbox, RoleToolbox  # noqa: E402
 from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, extract_json, problem_text  # noqa: E402
-from inquestswarm.workflow.trace import Emitter  # noqa: E402
 
 logger = logging.getLogger("inquestswarm.comparison")
 logging.getLogger("crewai.llms.base_llm").setLevel(logging.ERROR)  # warns on every call that it only estimates token counts
@@ -75,7 +74,7 @@ class CrewAgents:
         self.gateway = gateway
         self.toolbox = toolbox
         self.wait = wait
-        self.runtime = AgentRuntime(gateway, Emitter(run.run_id), run.config)  # only for its tool execution
+        self.runtime = AgentRuntime(gateway, run.emitter, run.config)  # only for its tool execution
 
     def _tools(self, request: AgentRequest, role: RoleToolbox) -> tuple[list[McpCrewTool], dict[str, dict[str, Any]]]:
         def execute(name: str, arguments: dict[str, Any]) -> str:
@@ -111,8 +110,8 @@ class CrewAgents:
                 return answer
             except (ValueError, ValidationError) as exc:
                 problem = problem_text(exc, known)
-                logger.warning("run_id=%s agent=%s output_invalid attempt=%d problem=%s", self.run.run_id, request.role,
-                               attempt + 1, problem[:300])
+                self.run.emitter.emit("output_invalid", agent=request.role, task_id=request.task_id, phase=request.phase,
+                                      repair=attempt + 1, problem=problem[:300])
                 messages = [m for m in output.messages if m["role"] != "system"]
                 messages.append({"role": "user", "content": f"Your reply was invalid: {problem}. "
                                                             "Reply again with ONLY the JSON object in the required format."})
@@ -132,7 +131,8 @@ class InvestigationFlow(Flow):
 
     @listen(or_(open_case, ANALYST))
     def analyse(self) -> None:
-        handoff = self.investigation.file_analysis(self.agents.ask(self.investigation.analysis_request()))
+        with self.investigation.analysis_step():
+            handoff = self.investigation.file_analysis(self.agents.ask(self.investigation.analysis_request()))
         self.state["next"] = handoff.to_agent if handoff else CONCLUDE
 
     @router(analyse)
@@ -141,13 +141,15 @@ class InvestigationFlow(Flow):
 
     @listen(REVIEWER)
     def review(self) -> None:
-        request = self.investigation.review_request(self.evidence_of("compute_bridge"))
-        try:
-            critique = self.agents.ask(request)
-        except (ModelCallFailed, AgentFailed) as exc:
-            logger.warning("run_id=%s critique failed, deterministic verdicts only: %s", self.investigation.run_id, exc)
-            critique = None
-        self.state["next"] = ANALYST if self.investigation.file_review(critique) else CONCLUDE
+        with self.investigation.review_step():
+            request = self.investigation.review_request(self.evidence_of("compute_bridge"))
+            try:
+                critique = self.agents.ask(request)
+            except (ModelCallFailed, AgentFailed) as exc:
+                logger.warning("run_id=%s critique failed, deterministic verdicts only: %s", self.investigation.run_id, exc)
+                critique = None
+            revision = self.investigation.file_review(critique)
+        self.state["next"] = ANALYST if revision else CONCLUDE
 
     @router(review)
     def decide(self) -> str:
@@ -155,7 +157,8 @@ class InvestigationFlow(Flow):
 
     @listen(CONCLUDE)
     def conclude(self) -> None:
-        self.investigation.conclude(self.investigation.case_brief() or self.evidence_of("get_case"))
+        with self.investigation.step(REVIEWER, "conclude"):
+            self.investigation.conclude(self.investigation.case_brief() or self.evidence_of("get_case"))
 
 
 async def investigate(run: CaseRun, *, gateway: ModelGateway, toolbox: McpToolbox) -> None:

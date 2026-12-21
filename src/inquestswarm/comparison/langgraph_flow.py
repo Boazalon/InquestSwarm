@@ -21,7 +21,6 @@ from inquestswarm.comparison.case_run import ANALYST, REVIEWER, AgentRequest, Ca
 from inquestswarm.llm import ModelCallFailed, ModelGateway
 from inquestswarm.mcp_tools.client import McpToolbox
 from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime
-from inquestswarm.workflow.trace import Emitter
 
 logger = logging.getLogger("inquestswarm.comparison")
 
@@ -33,7 +32,7 @@ class _State(TypedDict):
 
 
 async def investigate(run: CaseRun, *, gateway: ModelGateway, toolbox: McpToolbox) -> None:
-    runtime = AgentRuntime(gateway, Emitter(run.run_id), run.config)
+    runtime = AgentRuntime(gateway, run.emitter, run.config)
 
     async def ask(request: AgentRequest) -> BaseModel:
         return await runtime.run(
@@ -42,20 +41,24 @@ async def investigate(run: CaseRun, *, gateway: ModelGateway, toolbox: McpToolbo
             validator=request.validator, known_ids=request.known_ids)
 
     async def analyse(_: _State) -> dict[str, Any]:
-        handoff = run.file_analysis(await ask(run.analysis_request()))
+        with run.analysis_step():
+            handoff = run.file_analysis(await ask(run.analysis_request()))
         return {"next": handoff.to_agent if handoff else CONCLUDE}
 
     async def review(_: _State) -> dict[str, Any]:
-        request = run.review_request(await toolbox.for_role(REVIEWER).call("compute_bridge", case_id=run.case_id))
-        try:
-            critique = await ask(request)
-        except (ModelCallFailed, AgentFailed) as exc:
-            logger.warning("run_id=%s critique failed, deterministic verdicts only: %s", run.run_id, exc)
-            critique = None
-        return {"next": ANALYST if run.file_review(critique) else CONCLUDE}
+        with run.review_step():
+            request = run.review_request(await toolbox.for_role(REVIEWER).call("compute_bridge", case_id=run.case_id))
+            try:
+                critique = await ask(request)
+            except (ModelCallFailed, AgentFailed) as exc:
+                logger.warning("run_id=%s critique failed, deterministic verdicts only: %s", run.run_id, exc)
+                critique = None
+            revision = run.file_review(critique)
+        return {"next": ANALYST if revision else CONCLUDE}
 
     async def conclude(_: _State) -> dict[str, Any]:
-        run.conclude(run.case_brief() or await toolbox.for_role(REVIEWER).call("get_case", case_id=run.case_id))
+        with run.step(REVIEWER, "conclude"):
+            run.conclude(run.case_brief() or await toolbox.for_role(REVIEWER).call("get_case", case_id=run.case_id))
         return {"next": END}
 
     graph = StateGraph(_State)

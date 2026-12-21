@@ -1,6 +1,6 @@
 """The two-agent investigation both frameworks run: Finance Analyst, then an Evidence Reviewer.
 
-Everything that decides something lives here, without I/O and without a framework: the prompts, the semantic checks,
+Everything that decides something lives here, without model or tool calls and without a framework: the prompts, the semantic checks,
 the registry lookup behind the handoff, the deterministic review, the revision rule and the conclusion. A framework
 module only orchestrates these steps and runs the agent loop (model calls and tool calls), so a difference between
 two comparison runs cannot come from two versions of the investigation logic.
@@ -11,8 +11,9 @@ registry and the handoff instruction. Nothing in this module may read the expect
 
 from __future__ import annotations
 
+import contextlib
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from functools import partial
@@ -22,6 +23,7 @@ from pydantic import BaseModel
 
 from inquestswarm.mcp_tools.access import ROLE_TOOLS
 from inquestswarm.mcp_tools.evidence import Evidence
+from inquestswarm.observability import Tracer
 from inquestswarm.workflow import prompts
 from inquestswarm.workflow.answer import assemble_answer, default_outcome, settle_outcome, verify_answer
 from inquestswarm.workflow.config import WorkflowConfig
@@ -40,6 +42,7 @@ from inquestswarm.workflow.state import (
     evidence_registry,
     verdict_for,
 )
+from inquestswarm.workflow.trace import Emitter
 
 logger = logging.getLogger("inquestswarm.comparison")
 
@@ -110,9 +113,11 @@ class CaseRun:
     """One investigation of one case. A fresh instance per run: nothing is shared between runs or frameworks."""
 
     def __init__(self, case_id: str, *, run_id: str = "-", controlled_flaw: bool = False,
-                 registry: AgentRegistry | None = None) -> None:
+                 registry: AgentRegistry | None = None, tracer: Tracer | None = None) -> None:
         self.case_id = case_id
         self.run_id = run_id
+        self.tracer = tracer or Tracer()
+        self.emitter = Emitter(run_id, tracer=self.tracer)  # handoffs and warnings, logged and traced alike in both frameworks
         self.config = comparison_config(controlled_flaw=controlled_flaw)
         self.registry = registry or comparison_registry()
         self.record = RunRecord()  # evidence and tool failures
@@ -128,6 +133,23 @@ class CaseRun:
         self._pending: tuple[list[Finding], dict[str, list[str]]] | None = None  # under review: findings, problems
 
     # --- shared helpers -------------------------------------------------------------------------------
+
+    @contextlib.contextmanager
+    def step(self, agent: str, name: str) -> Iterator[None]:
+        """One agent step as one observation. Its model calls, tool calls and handoffs nest under it, and what the step
+        added to the investigation becomes its output."""
+        findings, reviews = set(self.findings), len(self.reviews)
+        with self.tracer.agent(f"{agent}:{name}", agent=agent, task_id=name) as span:
+            yield
+            span.finish({
+                "findings": [f"{k}:{f.cause}" for k, f in self.findings.items() if k not in findings],
+                "verdicts": {f"{v.finding_id}@v{v.version}": v.verdict for r in self.reviews[reviews:] for v in r.verdicts}})
+
+    def analysis_step(self) -> contextlib.AbstractContextManager[None]:
+        return self.step(ANALYST, f"A{self.revisions + 1}")
+
+    def review_step(self) -> contextlib.AbstractContextManager[None]:
+        return self.step(REVIEWER, f"review-{len(self.reviews) + 1}")
 
     def evidence(self) -> dict[str, Evidence]:
         return evidence_registry(self.record.evidence)
@@ -203,8 +225,9 @@ class CaseRun:
             if f.referral is not None and (receivers := self._receivers(f.referral.capability)):
                 handoff = Handoff(ANALYST, receivers[0], f.referral.capability, f.referral.reason, f.referral.evidence_id, f.key)
                 self.handoffs.append(handoff)
-                logger.info("run_id=%s handoff from=%s to=%s capability=%s trigger_evidence=%s resolved_from_registry=True",
-                            self.run_id, ANALYST, handoff.to_agent, handoff.capability, handoff.evidence_id)
+                self.emitter.emit("delegation", agent=ANALYST, task_id="analysis", to=handoff.to_agent,
+                                  capability=handoff.capability, trigger_evidence=handoff.evidence_id, finding=handoff.finding_key,
+                                  reason=handoff.reason[:200], resolved_from_registry=True)
                 return handoff
         logger.warning("run_id=%s no handoff: no finding refers to another registered agent", self.run_id)
         return None
@@ -290,8 +313,8 @@ class CaseRun:
         finding, feedback, binding = rejected[0]  # one revision task; any other rejected finding stays unaccepted
         self.revisions += 1
         self.revision = Revision(prior=finding, feedback=feedback, binding=binding)
-        logger.info("run_id=%s revision_requested finding=%s version=%d to=%s feedback=%s", self.run_id, finding.finding_id,
-                    finding.version, ANALYST, feedback[:300])
+        self.emitter.emit("revision_requested", agent=REVIEWER, task_id=f"review-{len(self.reviews)}", to=ANALYST,
+                          finding=finding.key, feedback=feedback[:300])
         return self.revision
 
     # --- conclusion -----------------------------------------------------------------------------------

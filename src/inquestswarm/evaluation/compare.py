@@ -2,6 +2,9 @@
 
     uv run --group comparison --env-file .env python -m inquestswarm.evaluation.compare --model <model>
 
+Every run is one Langfuse trace with its own run ID, and its trace ID is saved with the result. A live comparison does
+not start without the Langfuse keys, unless ``--no-langfuse`` says so.
+
 Each of the six runs gets its own gateway, budget of 12 model-call attempts, MCP server and investigation state.
 The runs alternate between the frameworks, so a slow period at the provider does not fall on one side only. The
 ground truth is read after each run, by the same deterministic scorer as the application.
@@ -42,22 +45,23 @@ from inquestswarm.evaluation.cli import (
 from inquestswarm.evaluation.judge import DEFAULT_EXPECTED, Judgment, judge
 from inquestswarm.llm import CallBudget, ModelGateway
 from inquestswarm.mcp_tools.client import McpToolbox
+from inquestswarm.observability import Tracer, build_tracer
 
 DEFAULT_OUT = "docs/evidence/comparison"
 
 
 async def _run_one(framework: str, case: Case, *, gateway: ModelGateway, run_id: str, db_path: Path,
-                   server_log: TextIO) -> ComparisonResult:
+                   server_log: TextIO, tracer: Tracer) -> ComparisonResult:
     async with McpToolbox.open(db_path, run_id=run_id, errlog=server_log) as toolbox:
         return await execute(framework, case.case_id, gateway=gateway, toolbox=toolbox, run_id=run_id,
-                             controlled_flaw=case.controlled_flaw)
+                             controlled_flaw=case.controlled_flaw, tracer=tracer)
 
 
 def _record(case: Case, result: ComparisonResult, judgment: Judgment) -> dict[str, Any]:
     u = result.usage
     return {
         "scenario": case.scenario, "case_id": case.case_id, "framework": result.framework, "run_id": result.run_id,
-        "controlled_flaw": case.controlled_flaw, "flaw_injected": result.controlled_flaw, "status": result.status,
+        "trace_id": result.trace_id, "controlled_flaw": case.controlled_flaw, "flaw_injected": result.controlled_flaw, "status": result.status,
         "error": result.error, "task_success": judgment.verdict, "judgment": judgment.reason,
         "calls": result.calls, "denied_calls": result.denied, "successful_calls": u.calls,
         "prompt_tokens": u.prompt_tokens, "completion_tokens": u.completion_tokens, "reasoning_tokens": u.reasoning_tokens,
@@ -97,12 +101,14 @@ def _summary(saved: dict[str, Any]) -> str:
              f"langgraph {c['versions']['langgraph']}, crewai {c['versions']['crewai']}.", "",
              "Calls include provider retries. Tokens are those of successful calls. Elapsed is the wall time of the investigation, "
              "without starting the MCP server.", "",
-             "| Case | Framework | Task success | Status | Calls | Prompt tok | Completion tok | Total tok | Elapsed s | Revisions |",
-             "|---|---|---|---|---|---|---|---|---|---|"]
+             "| Case | Framework | Task success | Status | Calls | Prompt tok | Completion tok | Total tok | Elapsed s | Revisions "
+             "| Langfuse trace ID |",
+             "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in saved["runs"]:
         flaw = " (flaw)" if r["flaw_injected"] else ""
         lines.append(f"| {r['scenario']} | {r['framework']}{flaw} | {r['task_success']} | {r['status']} | {r['calls']} | "
-                     f"{r['prompt_tokens']} | {r['completion_tokens']} | {r['total_tokens']} | {r['elapsed_s']} | {r['revisions']} |")
+                     f"{r['prompt_tokens']} | {r['completion_tokens']} | {r['total_tokens']} | {r['elapsed_s']} | {r['revisions']} | "
+                     f"{r['trace_id'] or 'off'} |")
     lines += ["", "| Framework | Passed | Calls | Total tok | Elapsed s |", "|---|---|---|---|---|"]
     for framework in FRAMEWORK_MODULES:
         runs = [r for r in saved["runs"] if r["framework"] == framework]
@@ -118,7 +124,7 @@ def _summary(saved: dict[str, Any]) -> str:
 
 
 def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | None = None, out: TextIO | None = None,
-         env: Mapping[str, str] | None = None) -> int:
+         env: Mapping[str, str] | None = None, tracer: Tracer | None = None) -> int:
     out = out or sys.stdout
     env = os.environ if env is None else env
     parser = argparse.ArgumentParser(prog="python -m inquestswarm.evaluation.compare", description="LangGraph vs CrewAI")
@@ -129,6 +135,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     parser.add_argument("--case", choices=[c.scenario for c in CASES], help="only this scenario")
     parser.add_argument("--out", default=DEFAULT_OUT)
     parser.add_argument("--log-dir", default="logs")
+    parser.add_argument("--no-langfuse", action="store_true", help="run without tracing although the comparison requires it")
     args = parser.parse_args(argv)
 
     def say(text: str) -> None:
@@ -145,6 +152,11 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     except SetupError as exc:
         say(str(exc))
         return EXIT_SETUP
+    tracer = tracer if tracer is not None else build_tracer(env, disabled=args.no_langfuse)
+    if gateway_factory is None and not tracer.enabled and not args.no_langfuse:  # before any call is paid for
+        say(f"Langfuse tracing is {tracer.description}.\nSet LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY and LANGFUSE_HOST, or pass "
+            "--no-langfuse to run untraced. No model request has been sent.")
+        return EXIT_SETUP
 
     frameworks = [args.framework] if args.framework else list(FRAMEWORK_MODULES)
     cases = [c for c in CASES if args.case in (None, c.scenario)]
@@ -155,8 +167,10 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
     saved: dict[str, Any] = {"comparison_id": comparison_id, "label": "mocked" if gateway_factory else "live",
                              "started_at": datetime.now(UTC).isoformat(timespec="seconds"),
                              "conditions": _conditions(args.model, db_path), "runs": []}
+    saved["conditions"]["tracing"] = "langfuse" if tracer.enabled else "off"
     say(f"Comparison {comparison_id} ({saved['label']}): {len(cases) * len(frameworks)} run(s), model {args.model}, "
         f"at most {BUDGET_PER_RUN} model calls each")
+    say(f"Langfuse: {tracer.description}")
 
     logger = logging.getLogger("inquestswarm")
     previous_level = logger.level
@@ -172,8 +186,9 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
                     gateway = factory(CallBudget(BUDGET_PER_RUN, run_id=run_id), args.model)
                     with open(log_dir / f"{run_id}.server.log", "w") as server_log:
                         result = asyncio.run(_run_one(framework, case, gateway=gateway, run_id=run_id, db_path=db_path,
-                                                      server_log=server_log))
+                                                      server_log=server_log, tracer=tracer))
                 finally:
+                    tracer.flush()  # an interrupted comparison keeps the traces of the runs it finished
                     logger.removeHandler(handler)
                     handler.close()
                 judgment = judge(result, Path(args.expected))  # the ground truth is read here, after the run
@@ -186,6 +201,7 @@ def main(argv: list[str] | None = None, *, gateway_factory: GatewayFactory | Non
                     f"tokens={record['total_tokens']:6} elapsed={record['elapsed_s']}s")
     finally:
         logger.setLevel(previous_level)
+        tracer.shutdown()
     say(f"Saved: {folder / 'summary.md'}")
     return EXIT_PASSED if all(r["task_success"] == "passed" for r in saved["runs"]) else EXIT_FAILED
 
