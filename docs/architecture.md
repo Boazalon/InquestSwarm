@@ -132,6 +132,8 @@ Details, tool list and allowlists: `docs/mcp.md`.
 - Three identical comparison cases, each meaningful for both agents: each requires an analyst
   finding and a reviewer decision, and at least one leads to `revise`.
 
+Implementation, verified CrewAI behaviour and how to run it: `docs/framework-comparison.md`.
+
 ## 13. Workflow, CLI and judgment
 
 Implemented as described in `docs/workflow.md` (graph, state, delegation, review, failure policy, CLI). The CLI and the task-success judgment live in `evaluation/` so that the workflow never imports or reads the ground truth.

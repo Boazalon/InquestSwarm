@@ -30,7 +30,7 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | R10 | M4 (p. 6) | Controlled low-budget test | Run stops with `BudgetExhausted` and a clear report | tested (offline: exhaustion swept over 11 limits, clean stop, no request beyond the limit, CLI reports NOT JUDGED); **controlled live run pending** (runs 2 and 3 exhausted the budget, but not as a controlled test) | —; `test_exhaustion_at_any_point_of_the_run_ends_cleanly`, `test_a_cut_off_run_is_reported_as_not_judged` |
 | R11 | M4 (p. 6) | Controlled tool-failure test | `INQUEST_FAULT` makes a tool fail. The run degrades gracefully and the failure is logged. This failure is the trigger for the Datadog monitor (R12) | tested (offline); **verified live** (run 6: injected fault logged with the run ID, run `degraded`, task passed) | `docs/mcp.md`, `test_injected_fault_fails_only_the_targeted_tool_and_is_logged`; `test_a_failing_tool_degrades_the_run_and_is_logged_with_the_run_id`, `test_a_controlled_tool_failure_is_visible_and_judged_as_failed`; `docs/evidence/live-run-20261221-105142-8f62.md` |
 | R12 | M5 (p. 7) | Datadog logs, metrics, dashboard and triggered monitor | Logs and metrics received, a dashboard exists, and the **tool-failure monitor is triggered by the controlled tool failure (R11)**, not merely by budget exhaustion (R10). The monitor must be shown in the triggered state because of that failure metric. No `run_id` metric tags | tested (offline); **verified live**: logs and metrics accepted (runs 5 and 6), dashboard imported (run 5), and the **monitor alerted on exactly one tool error** from the injected fault (run 6, 2026-12-21 10:53:27, observed by the student). No `run_id` metric tags (enforced by tests) | `docs/datadog.md`, `tests/test_datadog.py`, `monitoring/datadog/`; `docs/evidence/live-run-20261220-190321-80ad.md`; `docs/evidence/live-run-20261221-105142-8f62.md` |
-| R13 | M6 (p. 7) | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | open (feasibility only) | Budget routing and finding-driven handoff spike: `docs/evidence/framework-budget-feasibility.md` |
+| R13 | M6 (p. 7) | Equivalent two-agent workflow in LangGraph and CrewAI, 3 identical inputs | Same model, tools and budget. A discovery-based handoff in both. Comparison table | tested (offline, scripted model, both frameworks); **six live runs pending** | `docs/framework-comparison.md`, `tests/test_comparison_workflows.py`, `tests/test_comparison_case_run.py`, `tests/test_compare_runner.py`; `docs/evidence/framework-budget-feasibility.md` |
 | R14 | Video (p. 8) | Video per checklist | Recording covers every checklist item | open | — |
 | R15 | Submission (p. 11) | Submission package | ZIP per p. 11 contains no secrets | open | — |
 
@@ -52,7 +52,8 @@ Status values: `open`, `in progress`, `written`, `tested`, `verified`, `demonstr
 | A live run in which `bi_analyst` acts (S4, `INV-1004`, has a duplicate load) | R1, R2, R7 | model calls (allowance) |
 | Controlled low-budget run | R10 | a few model calls (allowance) |
 | Compare the hand-made monitor with `monitor-tool-errors.json` (export its JSON from Datadog) and keep a screenshot of the ALERT | R12, R14 | student, no model calls |
-| Comparison workflow, video, submission | R13, R14, R15 | see the rows above |
+| Six live comparison runs (at most 72 model calls) | R9, R13 | model calls (allowance), `docs/framework-comparison.md` |
+| Video, submission | R14, R15 | see the rows above |
 
 ## Pre-conditions and risks to verify early
 

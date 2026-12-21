@@ -46,6 +46,7 @@ from inquestswarm.workflow.runtime import AgentFailed, AgentRuntime, extract_jso
 from inquestswarm.workflow.trace import Emitter  # noqa: E402
 
 logger = logging.getLogger("inquestswarm.comparison")
+logging.getLogger("crewai.llms.base_llm").setLevel(logging.ERROR)  # warns on every call that it only estimates token counts
 
 CONCLUDE = "close_case"
 
