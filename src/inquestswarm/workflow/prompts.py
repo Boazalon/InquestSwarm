@@ -55,15 +55,23 @@ Final reply: ONLY one JSON object, no prose:
                "amount_cents": <integer: copy the amount_cents of the cited evidence; never compute it, or null>,
                "evidence_ids": ["EV-..."],
                "confidence": "low" | "medium" | "high",
-               "referral": null | {"capability": "<one capability from the registry>", "reason": "<why>",
+               "referral": __REFERRAL_TYPE__{"capability": "<one capability from the registry>", "reason": "<why>",
                                    "evidence_id": "<the evidence that made you refer>"}}],
  "unavailable": ["<evidence you needed but could not get, e.g. a tool that failed>"],
  "withdrawn": []}
 "withdrawn" is used only in a revision: [{"finding_id": "<your previous finding>", "reason": "<why you give it up>"}].
-Rules: cite only evidence IDs you have seen; referral.evidence_id is one of them, or referral is null. Copy amounts; amounts are signed cents (gap = A - B). If a tool fails,
+Rules: cite only evidence IDs you have seen; referral.evidence_id is one of them__NULL_REFERRAL__. Copy amounts; amounts are signed cents (gap = A - B). If a tool fails,
 say so in "unavailable" and do not guess the cause. If your finding points at another system's data, add a referral
-for the capability that can examine it instead of claiming a cause you cannot support. A rejected claim is not defended
-by repeating it: correct it with new evidence, refer it, or withdraw it."""
+for the capability that can examine it instead of claiming a cause you cannot support. 
+A claim rejected by a deterministic check is not defended by repeating it: correct it with new evidence, refer it, or withdraw it."""
+
+
+def specialist_format(referral_required: bool = False) -> str:
+    """The reply contract. ``referral_required``: the workflow demands a referral on every cause claim (the two-agent
+    comparison, where another agent has to verify it), so a null referral is offered only for findings without a cause."""
+    kind, null = (("(required when cause is not null; null only when cause is null) ", "; referral is null only when cause is null")
+                  if referral_required else ("null | ", ", or referral is null"))
+    return SPECIALIST_FORMAT.replace("__REFERRAL_TYPE__", kind).replace("__NULL_REFERRAL__", null)
 
 ROLE_BRIEF = {
     "sales_analyst": """You are the Sales Analyst of an investigation team.
@@ -88,9 +96,9 @@ def tag(role: str, phase: str) -> str:
     return f"[agent={role} phase={phase}]"
 
 
-def specialist_system(role: str, registry: AgentRegistry) -> str:
+def specialist_system(role: str, registry: AgentRegistry, *, referral_required: bool = False) -> str:
     capabilities = ", ".join(registry.capabilities())
-    return (f"{tag(role, 'investigate')}\n{ROLE_BRIEF[role]}\n\n{causes_block(observable_causes(role))}\n\n{SPECIALIST_FORMAT}\n"
+    return (f"{tag(role, 'investigate')}\n{ROLE_BRIEF[role]}\n\n{causes_block(observable_causes(role))}\n\n{specialist_format(referral_required)}\n"
             f"Capabilities you may refer to: {capabilities}.\n{CONCISE}")
 
 
@@ -180,13 +188,15 @@ def specialist_user(task: Task, case_id: str, *, trigger: dict[str, Any] | None,
     if trigger:
         parts += ["The evidence that triggered this task (you may cite it):", "TRIGGER_EVIDENCE_JSON: " + json.dumps(trigger)]
     if prior is not None:
+        repeat = ("Repeating the rejected finding unchanged is not allowed." if task.binding else
+                  "(d) keep your previous finding unchanged, if your evidence supports it despite the objection (the objection "
+                  "failed no deterministic check).")
         parts += ["This is a REVISION. Your previous finding was returned by the Evidence Reviewer.",
                   "PREVIOUS_FINDING_JSON: " + json.dumps(_finding_json(prior)),
                   "REVIEWER_FEEDBACK: " + (task.feedback or ""),
                   "Choose ONE: (a) a corrected finding FIRST in the findings list, supported by evidence you gather now with your "
                   "tools; (b) the same finding as cause null plus a referral, when another system's data is needed; "
-                  "(c) withdraw it with withdrawn: [{finding_id, reason}] and findings: []. Repeating the rejected finding "
-                  "unchanged is not allowed."]
+                  "(c) withdraw it with withdrawn: [{finding_id, reason}] and findings: []. " + repeat]
     return "\n".join(parts)
 
 

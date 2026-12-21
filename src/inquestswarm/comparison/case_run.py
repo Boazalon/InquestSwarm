@@ -69,7 +69,8 @@ def comparison_registry() -> AgentRegistry:
 
 def handoff_instruction(registry: AgentRegistry) -> str:
     return ("HANDOFF: you do not conclude the case. A finding that claims a cause counts only after another registered agent has "
-            "verified it. Put a referral on that finding: a capability published by the agent that can verify it, why, and the "
+            "verified it, so `referral` is required on every finding whose cause is not null, whichever "
+            "system its data comes from. Put it on that finding: a capability published by the agent that can verify it, why, and the "
             f"evidence_id that supports the claim.\nRegistered agents:\n{registry.describe()}")
 
 
@@ -173,12 +174,17 @@ class CaseRun:
                     question=(f"Revise finding {prior.finding_id} (version {prior.version})." if prior else
                               f"Investigate case {self.case_id} from your system's view: what explains the difference between the "
                               "two reported figures?"),
-                    feedback=self.revision.feedback if self.revision else None)
+                    feedback=self.revision.feedback if self.revision else None,
+                    binding=self.revision.binding if self.revision else False)
         known = (set(prior.evidence_ids) | ({prior.referral.evidence_id} if prior.referral else set())) if prior else set()
         check = partial(specialist_validator, allowed_causes=observable_causes(ANALYST), prior=prior, revising=prior is not None,
                         binding=self.revision.binding if self.revision else False)
 
         def validate(output: SpecialistOutput, seen: set[str]) -> None:
+            for i, draft in enumerate(output.findings, 1):  # first: the shared check would suggest a null referral
+                if draft.cause is not None and draft.referral is not None and draft.referral.evidence_id not in seen:
+                    raise ValueError(f"finding {i}: referral.evidence_id {draft.referral.evidence_id!r} is not evidence you have "
+                                     f"seen; cite one of: {', '.join(sorted(seen)) or 'none'}")
             check(output, seen)
             for i, draft in enumerate(output.findings, 1):
                 if draft.cause is not None and (draft.referral is None or not self._receivers(draft.referral.capability)):
@@ -187,7 +193,7 @@ class CaseRun:
 
         return AgentRequest(
             role=ANALYST, phase="investigate", task_id=task.task_id,
-            system=f"{prompts.specialist_system(ANALYST, self.registry)}\n{handoff_instruction(self.registry)}",
+            system=f"{prompts.specialist_system(ANALYST, self.registry, referral_required=True)}\n{handoff_instruction(self.registry)}",
             user=prompts.specialist_user(task, self.case_id, trigger=None, prior=prior),
             schema=SpecialistOutput, tool_names=tuple(sorted(ROLE_TOOLS[ANALYST])), validator=validate, known_ids=known)
 
